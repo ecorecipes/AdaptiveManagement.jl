@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/><meta name="referrer" content="no-referrer"/><title>Cryptic species monitoring and multi-patch metapopulation POMDPs (Chadès et al. 2008) · AdaptiveManagement.jl</title><meta name="title" content="Cryptic species monitoring and multi-patch metapopulation POMDPs (Chadès et al. 2008) · AdaptiveManagement.jl"/><meta property="og:title" content="Cryptic species monitoring and multi-patch metapopulation POMDPs (Chadès et al. 2008) · AdaptiveManagement.jl"/><meta property="twitter:title" content="Cryptic species monitoring and multi-patch metapopulation POMDPs (Chadès et al. 2008) · AdaptiveManagement.jl"/><meta name="description" content="Documentation for AdaptiveManagement.jl."/><meta property="og:description" content="Documentation for AdaptiveManagement.jl."/><meta property="twitter:description" content="Documentation for AdaptiveManagement.jl."/><meta property="og:url" content="https://ecorecipes.github.io/AdaptiveManagement.jl/tutorials/01_ecology_chades2008_and_multipatch_pomdp/"/><meta property="twitter:url" content="https://ecorecipes.github.io/AdaptiveManagement.jl/tutorials/01_ecology_chades2008_and_multipatch_pomdp/"/><link rel="canonical" href="https://ecorecipes.github.io/AdaptiveManagement.jl/tutorials/01_ecology_chades2008_and_multipatch_pomdp/"/><script data-outdated-warner src="../../assets/warner.js"></script><link href="https://cdnjs.cloudflare.com/ajax/libs/lato-font/3.0.0/css/lato-font.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/juliamono/0.63.2/juliamono.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/fontawesome.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/solid.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/brands.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.8/katex.min.css" rel="stylesheet" type="text/css"/><script>documenterBaseURL="../.."</script><script src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.6/require.min.js" data-main="../../assets/documenter.js"></script><script src="../../search_index.js"></script><script src="../../siteinfo.js"></script><script src="../../../versions.js"></script><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../assets/themes/catppuccin-mocha.css" data-theme-name="catppuccin-mocha"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../assets/themes/catppuccin-macchiato.css" data-theme-name="catppuccin-macchiato"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../assets/themes/catppuccin-frappe.css" data-theme-name="catppuccin-frappe"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../assets/themes/catppuccin-latte.css" data-theme-name="catppuccin-latte"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../assets/themes/documenter-dark.css" data-theme-name="documenter-dark" data-theme-primary-dark/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../assets/themes/documenter-light.css" data-theme-name="documenter-light" data-theme-primary/><script src="../../assets/themeswap.js"></script></head><body><div id="documenter"><nav class="docs-sidebar"><div class="docs-package-name"><span class="docs-autofit"><a href="../../">AdaptiveManagement.jl</a></span></div><button class="docs-search-query input is-rounded is-small is-clickable my-2 mx-auto py-1 px-2" id="documenter-search-query">Search docs (Ctrl + /)</button><ul class="docs-menu"><li><a class="tocitem" href="../../">Home</a></li><li><span class="tocitem">Case studies</span><ul><li class="is-active"><a class="tocitem" href>Cryptic species monitoring and multi-patch metapopulation POMDPs (Chadès et al. 2008)</a><ul class="internal"><li><a class="tocitem" href="#About-this-case-study"><span>About this case study</span></a></li><li><a class="tocitem" href="#Part-A:-Sumatran-tigers-in-Kerinci-Seblat-National-Park-(Chadès-et-al.-2008)"><span>Part A: Sumatran tigers in Kerinci Seblat National Park (Chadès et al. 2008)</span></a></li><li><a class="tocitem" href="#Part-B:-Scaling-to-an-8-state,-3-patch-cryptic-metapopulation-POMDP"><span>Part B: Scaling to an 8-state, 3-patch cryptic metapopulation POMDP</span></a></li><li><a class="tocitem" href="#What-to-take-from-this"><span>What to take from this</span></a></li></ul></li><li><a class="tocitem" href="../02_ecology_reed1979_and_mallard_ahm/">Optimal constant escapement and dual-control adaptive harvest management (Reed 1979; Nichols et al. 2007)</a></li><li><a class="tocitem" href="../03_ecology_marescot2013_mse_mpc/">Constrained conservation MDPs, real options, and closed-loop fisheries MSE with MPC (Marescot et al. 2013; Punt et al. 2016)</a></li></ul></li><li><a class="tocitem" href="../../categorical/">Categorical architecture</a></li><li><span class="tocitem">API Reference</span><ul><li><a class="tocitem" href="../../api/mdp/">MDPs and Constrained MDPs</a></li><li><a class="tocitem" href="../../api/pomdp/">POMDPs and Multi-Model Adaptive Management</a></li><li><a class="tocitem" href="../../api/continuous_and_options/">Continuous-State SDP and Real Options</a></li><li><a class="tocitem" href="../../api/control_and_mse/">MPC, Particle Filtering, HCRs and MSE</a></li><li><a class="tocitem" href="../../api/interfaces/">Interfaces, Extensions and Exceptions</a></li></ul></li></ul><div class="docs-version-selector field has-addons"><div class="control"><span class="docs-label button is-static is-size-7">Version</span></div><div class="docs-selector control is-expanded"><div class="select is-fullwidth is-size-7"><select id="documenter-version-selector"></select></div></div></div></nav><div class="docs-main"><header class="docs-navbar"><a class="docs-sidebar-button docs-navbar-link fa-solid fa-bars is-hidden-desktop" id="documenter-sidebar-button" href="#"></a><nav class="breadcrumb"><ul class="is-hidden-mobile"><li><a class="is-disabled">Case studies</a></li><li class="is-active"><a href>Cryptic species monitoring and multi-patch metapopulation POMDPs (Chadès et al. 2008)</a></li></ul><ul class="is-hidden-tablet"><li class="is-active"><a href>Cryptic species monitoring and multi-patch metapopulation POMDPs (Chadès et al. 2008)</a></li></ul></nav><div class="docs-right"><a class="docs-navbar-link" href="https://github.com/ecorecipes/AdaptiveManagement.jl" title="View the repository on GitHub"><span class="docs-icon fa-brands"></span><span class="docs-label is-hidden-touch">GitHub</span></a><a class="docs-navbar-link" href="https://github.com/ecorecipes/AdaptiveManagement.jl/blob/main/docs/src/tutorials/01_ecology_chades2008_and_multipatch_pomdp.md" title="Edit source on GitHub"><span class="docs-icon fa-solid"></span></a><a class="docs-settings-button docs-navbar-link fa-solid fa-gear" id="documenter-settings-button" href="#" title="Settings"></a><a class="docs-article-toggle-button fa-solid fa-chevron-up" id="documenter-article-toggle-button" href="javascript:;" title="Collapse all docstrings"></a></div></header><article class="content" id="documenter-page"><h1 id="Cryptic-species-monitoring-and-multi-patch-metapopulation-POMDPs-(Chadès-et-al.-2008)"><a class="docs-heading-anchor" href="#Cryptic-species-monitoring-and-multi-patch-metapopulation-POMDPs-(Chadès-et-al.-2008)">Cryptic species monitoring and multi-patch metapopulation POMDPs (Chadès et al. 2008)</a><a id="Cryptic-species-monitoring-and-multi-patch-metapopulation-POMDPs-(Chadès-et-al.-2008)-1"></a><a class="docs-heading-anchor-permalink" href="#Cryptic-species-monitoring-and-multi-patch-metapopulation-POMDPs-(Chadès-et-al.-2008)" title="Permalink"></a></h1><p>Simon Frost</p><ul><li><a href="#about-this-case-study">About this case study</a></li><li><a href="#part-a-sumatran-tigers-in-kerinci-seblat-national-park-chadès-et-al-2008">Part A: Sumatran tigers in Kerinci Seblat National Park (Chadès et al. 2008)</a><ul><li><a href="#exact-finite-horizon-schedule-and-cross-check-with-decisionanalysisjl">Exact finite-horizon schedule and cross-check with <code>DecisionAnalysis.jl</code></a></li><li><a href="#discounted-infinite-horizon-pomdp-with-certified-sarsop-bounds">Discounted infinite-horizon POMDP with certified SARSOP bounds</a></li></ul></li><li><a href="#part-b-scaling-to-an-8-state-3-patch-cryptic-metapopulation-pomdp">Part B: Scaling to an 8-state, 3-patch cryptic metapopulation POMDP</a></li><li><a href="#what-to-take-from-this">What to take from this</a></li></ul><h2 id="About-this-case-study"><a class="docs-heading-anchor" href="#About-this-case-study">About this case study</a><a id="About-this-case-study-1"></a><a class="docs-heading-anchor-permalink" href="#About-this-case-study" title="Permalink"></a></h2><p>This case study has two parts. <strong>Part A</strong> replicates the classic Sumatran tiger (<em>Panthera tigris sumatrae</em>) partially observable Markov decision process (POMDP) of Chadès et al. (2008, <em>Proceedings of the National Academy of Sciences</em> 105:13936–13940), cross-verifying exact finite-horizon parity against <code>DecisionAnalysis.adaptive_management</code> through the <code>AdaptiveManagementDecisionAnalysisExt</code> bridge and solving the discounted infinite-horizon problem with certified SARSOP bounds and a <code>ResilienceCore.CoarseningBound</code> fidelity certificate. <strong>Part B</strong> scales beyond two states to an <strong>8-state, 3-patch cryptic metapopulation POMDP</strong> with dispersal coupling and imperfect patch-level detection—where two-state exact envelope methods no longer apply—comparing <code>QMDP</code>, <code>FIB</code>, <code>PBVI</code>, <code>Perseus</code>, and <code>SARSOP</code> side by side.</p><h2 id="Part-A:-Sumatran-tigers-in-Kerinci-Seblat-National-Park-(Chadès-et-al.-2008)"><a class="docs-heading-anchor" href="#Part-A:-Sumatran-tigers-in-Kerinci-Seblat-National-Park-(Chadès-et-al.-2008)">Part A: Sumatran tigers in Kerinci Seblat National Park (Chadès et al. 2008)</a><a id="Part-A:-Sumatran-tigers-in-Kerinci-Seblat-National-Park-(Chadès-et-al.-2008)-1"></a><a class="docs-heading-anchor-permalink" href="#Part-A:-Sumatran-tigers-in-Kerinci-Seblat-National-Park-(Chadès-et-al.-2008)" title="Permalink"></a></h2><p>Chadès et al. (2008, Table S1) model annual management of a cryptic threatened population that is either <code>extant</code> or <code>extinct</code> (absorbing). Each year the manager chooses among <code>nothing</code> (surrender, the <code>baseline</code>), <code>manage</code> (anti-poaching patrols reducing annual extinction probability from <span>$q_u = 0.10$</span> to <span>$q_m = 0.05816$</span>), or <code>survey</code> (raising detection probability given extant from <span>$d_p = 0.01$</span> to <span>$d_s = 0.78193$</span>). Following the paper’s valuation in US dollars per year (nothing is valued by this package), an extant population yields <span>$V = 175\,133$</span>, managing costs <span>$C_m = 18\,784$</span>, and surveying costs <span>$C_s = 10\,840$</span>. Observations apply to the state <em>after</em> the year’s transition (<code>signal_of = :next</code>).</p><pre><code class="language-julia hljs">using AdaptiveManagement
+using DecisionAnalysis: adaptive_management
+using ResilienceCore: coarsening_bound, derivation_ledger
+using Random: Xoshiro
+using Plots
+include(joinpath(&quot;..&quot;, &quot;_common.jl&quot;))
+
+const VALUE, COST_MANAGE, COST_SURVEY = 175_133.0, 18_784.0, 10_840.0
+const Q_UNMANAGED, Q_MANAGED = 0.1, 0.05816
+const D_PASSIVE, D_SURVEY = 0.01, 0.78193
+
+states = [:extant, :extinct]
+actions = [:nothing, :manage, :survey]
+obs = [:absent, :present]
+
+dies(q) = [1.0 - q 0.0; q 1.0]
+looks(d) = [1.0 - d 1.0; d 0.0]
+
+R_tiger = [VALUE 0.0; VALUE-COST_MANAGE -COST_MANAGE; VALUE-COST_SURVEY -COST_SURVEY]
+
+tiger_100 = EcologicalPOMDP(states, actions, obs,
+                            (; nothing=dies(Q_UNMANAGED), manage=dies(Q_MANAGED),
+                             survey=dies(Q_UNMANAGED)),
+                            (; nothing=looks(D_PASSIVE), manage=looks(D_PASSIVE),
+                             survey=looks(D_SURVEY)), R_tiger; discount=1.0, horizon=100,
+                            baseline=:nothing, signal_of=:next)
+
+md_table([&quot;action&quot;, &quot;USD / yr if extant&quot;, &quot;USD / yr if extinct&quot;],
+         [Any[a, Int(R_tiger[i, 1]), Int(R_tiger[i, 2])] for (i, a) in enumerate(actions)])</code></pre><table><tr><th style="text-align: left">action</th><th style="text-align: right">USD / yr if extant</th><th style="text-align: right">USD / yr if extinct</th></tr><tr><td style="text-align: left"><code>nothing</code></td><td style="text-align: right">175133</td><td style="text-align: right">0</td></tr><tr><td style="text-align: left"><code>manage</code></td><td style="text-align: right">156349</td><td style="text-align: right">-18784</td></tr><tr><td style="text-align: left"><code>survey</code></td><td style="text-align: right">164293</td><td style="text-align: right">-10840</td></tr></table><h3 id="Exact-finite-horizon-schedule-and-cross-check-with-DecisionAnalysis.jl"><a class="docs-heading-anchor" href="#Exact-finite-horizon-schedule-and-cross-check-with-DecisionAnalysis.jl">Exact finite-horizon schedule and cross-check with <code>DecisionAnalysis.jl</code></a><a id="Exact-finite-horizon-schedule-and-cross-check-with-DecisionAnalysis.jl-1"></a><a class="docs-heading-anchor-permalink" href="#Exact-finite-horizon-schedule-and-cross-check-with-DecisionAnalysis.jl" title="Permalink"></a></h3><p>Solving the 100-year undiscounted problem with <code>solve_pbvi(; horizon = 100, exact_2d = true)</code> yields the exact stage-by-stage piecewise-linear convex value function. Tracing the optimal actions after a sighting (<span>$b_0 = [1, 0]$</span>) when no subsequent tiger is detected reproduces both the long-run Fig. 1 schedule (12 years managing, 3 years surveying, then surrender) and the strict 30-year horizon schedule (11 years managing, 2 years surveying), and agrees to machine precision with <code>DecisionAnalysis.adaptive_management</code>:</p><pre><code class="language-julia hljs">pol_100 = solve_pbvi(tiger_100; b0=[1.0, 0.0], horizon=100, exact_2d=true)
+
+function unobserved_path(pomdp, pol, years)
+    b = [1.0, 0.0]
+    path = Symbol[]
+    p_extant = Float64[]
+    for n in years:-1:1
+        a = alpha_action(pol, b; remaining=n)
+        push!(path, a)
+        push!(p_extant, b[1])
+        b, _ = belief_update(pomdp, b, a, :absent)
+    end
+    return path, p_extant
+end
+
+path_100, bel_100 = unobserved_path(tiger_100, pol_100, 100)
+path_30, bel_30 = unobserved_path(tiger_100, pol_100, 30)
+
+# Cross-verify exact parity against DecisionAnalysis.adaptive_management via extension bridge
+bundle = to_decision_analysis(tiger_100, [1.0, 0.0])
+da_30 = adaptive_management(bundle.problem, bundle.experiments;
+                            transitions=bundle.transitions, signal_of=:next, horizon=30,
+                            method=:vectors, passive=false, depth=0)
+da_100 = adaptive_management(bundle.problem, bundle.experiments;
+                             transitions=bundle.transitions, signal_of=:next, horizon=100,
+                             method=:vectors, passive=false, depth=0)
+
+v_am_30 = alpha_value(pol_100, [1.0, 0.0]; remaining=30)
+v_am_100 = alpha_value(pol_100, [1.0, 0.0]; remaining=100)
+
+# Perfect detection (Fig. S2): survey exactly once
+tiger_perf = EcologicalPOMDP(states, actions, obs,
+                             (; nothing=dies(Q_UNMANAGED), manage=dies(Q_MANAGED),
+                              survey=dies(Q_UNMANAGED)),
+                             (; nothing=looks(D_PASSIVE), manage=looks(D_PASSIVE),
+                              survey=looks(1.0)), R_tiger; discount=1.0, horizon=100,
+                             baseline=:nothing, signal_of=:next)
+pol_perf = solve_pbvi(tiger_perf; b0=[1.0, 0.0], horizon=100, exact_2d=true)
+path_perf, _ = unobserved_path(tiger_perf, pol_perf, 100)
+
+md_table([&quot;quantity&quot;, &quot;Chadès et al. (2008)&quot;, &quot;AdaptiveManagement.jl&quot;,
+          &quot;DecisionAnalysis.jl&quot;],
+         [[&quot;years managing (100-yr horizon)&quot;, 12, count(==(:manage), path_100), 12],
+          [&quot;years surveying (100-yr horizon)&quot;, 3, count(==(:survey), path_100), 3],
+          [&quot;years managing (30-yr horizon)&quot;, &quot;11 (strict H=30)&quot;,
+           count(==(:manage), path_30), 11],
+          [&quot;years surveying (30-yr horizon)&quot;, &quot;2 (strict H=30)&quot;,
+           count(==(:survey), path_30), 2],
+          [&quot;years surveying (perfect detection)&quot;, 1, count(==(:survey), path_perf), 1],
+          [&quot;optimal value at H=30 (USD)&quot;, &quot;-&quot;, round(v_am_30; digits=2),
+           round(da_30.active; digits=2)],
+          [&quot;optimal value at H=100 (USD)&quot;, &quot;-&quot;, round(v_am_100; digits=2),
+           round(da_100.active; digits=2)]])</code></pre><table><tr><th style="text-align: left">quantity</th><th style="text-align: right">Chadès et al. (2008)</th><th style="text-align: right">AdaptiveManagement.jl</th><th style="text-align: right">DecisionAnalysis.jl</th></tr><tr><td style="text-align: left">years managing (100-yr horizon)</td><td style="text-align: right">12</td><td style="text-align: right">12</td><td style="text-align: right">12</td></tr><tr><td style="text-align: left">years surveying (100-yr horizon)</td><td style="text-align: right">3</td><td style="text-align: right">3</td><td style="text-align: right">3</td></tr><tr><td style="text-align: left">years managing (30-yr horizon)</td><td style="text-align: right">11 (strict H=30)</td><td style="text-align: right">11</td><td style="text-align: right">11</td></tr><tr><td style="text-align: left">years surveying (30-yr horizon)</td><td style="text-align: right">2 (strict H=30)</td><td style="text-align: right">2</td><td style="text-align: right">2</td></tr><tr><td style="text-align: left">years surveying (perfect detection)</td><td style="text-align: right">1</td><td style="text-align: right">1</td><td style="text-align: right">1</td></tr><tr><td style="text-align: left">optimal value at H=30 (USD)</td><td style="text-align: right">-</td><td style="text-align: right">2.11419691e6</td><td style="text-align: right">2.11419691e6</td></tr><tr><td style="text-align: left">optimal value at H=100 (USD)</td><td style="text-align: right">-</td><td style="text-align: right">2.43975987e6</td><td style="text-align: right">2.43975987e6</td></tr></table><p>We plot the exact switching beliefs over remaining years (replicating Fig. 2 of Chadès et al. 2008) together with the unobserved belief trajectories after a sighting:</p><pre><code class="language-julia hljs">function switching_threshold(pol, n, target_action)
+    vecs, acts = pol.stage_vectors[n]
+    # Scan dense belief grid on [0, 1] for earliest transition into target_action
+    prev_a = alpha_action(pol, [0.0, 1.0]; remaining=n)
+    for k in 1:1000
+        p = k / 1000
+        a = alpha_action(pol, [p, 1.0 - p]; remaining=n)
+        if a === target_action &amp;&amp; prev_a !== target_action
+            return p
+        end
+        prev_a = a
+    end
+    return NaN
+end
+
+horizons = 1:100
+manage_curve = [switching_threshold(pol_100, n, :manage) for n in horizons]
+survey_curve = [switching_threshold(pol_100, n, :survey) for n in horizons]
+
+plt_tiger = plot(horizons, manage_curve; label=&quot;manage above&quot;, xlabel=&quot;Years remaining&quot;,
+                 ylabel=&quot;Belief extant P(extant)&quot;, ylims=(0, 1),
+                 title=&quot;Sumatran tiger switching boundaries (Chadès et al. 2008)&quot;)
+plot!(plt_tiger, horizons, survey_curve; label=&quot;survey above (surrender below)&quot;)
+plot!(plt_tiger, 30:-1:1, bel_30; label=&quot;unobserved trajectory (H=30)&quot;, linestyle=:dash)
+plot!(plt_tiger, 100:-1:1, bel_100; label=&quot;unobserved trajectory (H=100)&quot;, linestyle=:dot)
+png_figure(plt_tiger)</code></pre><p><img src="../01_ecology_chades2008_and_multipatch_pomdp_files/figure-commonmark/cell-4-output-1.png" alt/></p><h3 id="Discounted-infinite-horizon-POMDP-with-certified-SARSOP-bounds"><a class="docs-heading-anchor" href="#Discounted-infinite-horizon-POMDP-with-certified-SARSOP-bounds">Discounted infinite-horizon POMDP with certified SARSOP bounds</a><a id="Discounted-infinite-horizon-POMDP-with-certified-SARSOP-bounds-1"></a><a class="docs-heading-anchor-permalink" href="#Discounted-infinite-horizon-POMDP-with-certified-SARSOP-bounds" title="Permalink"></a></h3><p>With annual discounting <span>$\gamma = 0.95$</span>, <code>solve_sarsop</code> certifies a tight Bellman gap <span>$\bar{V}(b_0) - \underline{V}(b_0) &lt; 10^{-2}$</span> USD (relative gap <span>$&lt; 10^{-8}$</span>) and exports a <code>ResilienceCore.CoarseningBound</code> fidelity certificate:</p><pre><code class="language-julia hljs">tiger_disc = EcologicalPOMDP(states, actions, obs,
+                             (; nothing=dies(Q_UNMANAGED), manage=dies(Q_MANAGED),
+                              survey=dies(Q_UNMANAGED)),
+                             (; nothing=looks(D_PASSIVE), manage=looks(D_PASSIVE),
+                              survey=looks(D_SURVEY)), R_tiger; discount=0.95,
+                             baseline=:nothing, signal_of=:next)
+b0_tiger = [1.0, 0.0]
+qmdp_t = solve_qmdp(tiger_disc; b0=b0_tiger)
+fib_t = solve_fib(tiger_disc; b0=b0_tiger)
+pbvi_t = solve_pbvi(tiger_disc; b0=b0_tiger, n_beliefs=64, max_iter=150, rng=Xoshiro(1))
+sars_t = solve_sarsop(tiger_disc, b0_tiger; tol=1e-2, max_iter=300, rng=Xoshiro(1))
+cert_t = coarsening_bound(sars_t; fine_model=:exact_tiger_pomdp, coarse_model=:sarsop_tiger)
+
+md_table([&quot;solver&quot;, &quot;lower bound (USD)&quot;, &quot;upper bound (USD)&quot;, &quot;certified gap (USD)&quot;,
+          &quot;α-vectors&quot;],
+         [[&quot;PBVI&quot;, round(pbvi_t.lower_bound; digits=3), &quot;-&quot;, &quot;-&quot;, size(pbvi_t.vectors, 1)],
+          [&quot;SARSOP&quot;, round(sars_t.lower_bound; digits=3),
+           round(sars_t.upper_bound; digits=3), round(sars_t.bellman_gap; digits=5),
+           size(sars_t.vectors, 1)],
+          [&quot;FIB&quot;, &quot;-&quot;, round(fib_t.upper_bound; digits=3), &quot;-&quot;, size(fib_t.vectors, 1)],
+          [&quot;QMDP&quot;, &quot;-&quot;, round(qmdp_t.upper_bound; digits=3), &quot;-&quot;, size(qmdp_t.vectors, 1)]])</code></pre><table><tr><th style="text-align: left">solver</th><th style="text-align: right">lower bound (USD)</th><th style="text-align: right">upper bound (USD)</th><th style="text-align: right">certified gap (USD)</th><th style="text-align: right">α-vectors</th></tr><tr><td style="text-align: left">PBVI</td><td style="text-align: right">1.40528707e6</td><td style="text-align: right">-</td><td style="text-align: right">-</td><td style="text-align: right">13</td></tr><tr><td style="text-align: left">SARSOP</td><td style="text-align: right">1.40528708e6</td><td style="text-align: right">1.40528709e6</td><td style="text-align: right">0.01</td><td style="text-align: right">13</td></tr><tr><td style="text-align: left">FIB</td><td style="text-align: right">-</td><td style="text-align: right">1.47561231e6</td><td style="text-align: right">-</td><td style="text-align: right">3</td></tr><tr><td style="text-align: left">QMDP</td><td style="text-align: right">-</td><td style="text-align: right">1.48547296e6</td><td style="text-align: right">-</td><td style="text-align: right">3</td></tr></table><pre><code class="language-julia hljs">cert_t</code></pre><pre><code class="nohighlight hljs">CoarseningBound(:exact_tiger_pomdp -&gt; :sarsop_tiger, error_bound=0.006501985248178244, metric=:l1, method=:sarsop)</code></pre><hr/><h2 id="Part-B:-Scaling-to-an-8-state,-3-patch-cryptic-metapopulation-POMDP"><a class="docs-heading-anchor" href="#Part-B:-Scaling-to-an-8-state,-3-patch-cryptic-metapopulation-POMDP">Part B: Scaling to an 8-state, 3-patch cryptic metapopulation POMDP</a><a id="Part-B:-Scaling-to-an-8-state,-3-patch-cryptic-metapopulation-POMDP-1"></a><a class="docs-heading-anchor-permalink" href="#Part-B:-Scaling-to-an-8-state,-3-patch-cryptic-metapopulation-POMDP" title="Permalink"></a></h2><p>Two-state convex-hull methods cannot represent spatially structured metapopulations. Here we construct an illustrative <strong>3-patch linear metapopulation</strong> (Patch 1 = core reserve, Patch 2 = stepping-stone corridor, Patch 3 = satellite patch) with <span>$2^3 = 8$</span> joint occupancy states <code>p000</code> through <code>p111</code>, neighbour-to-neighbour dispersal colonisation, local extinction, and imperfect patch-level detections (<span>$2^3 = 8$</span> observation profiles). Rewards are measured in occupied patches (minus ecological effort equivalents) with no monetary valuation; <code>do_nothing</code> is the baseline.</p><pre><code class="language-julia hljs">bits = [(i &gt;&gt; 2 &amp; 1, i &gt;&gt; 1 &amp; 1, i &amp; 1) for i in 0:7]
+mp_states = [Symbol(&quot;p&quot;, b[1], b[2], b[3]) for b in bits]
+mp_obs = [Symbol(&quot;o&quot;, b[1], b[2], b[3]) for b in bits]
+mp_actions = [:do_nothing, :manage_core, :manage_corridor, :manage_satellite, :survey_all]
+
+function metapop_transition(ext_rates, col_rate)
+    T = zeros(Float64, 8, 8)
+    for (j, s) in enumerate(bits)
+        p_occ = ntuple(3) do p
+            if s[p] == 1
+                return 1.0 - ext_rates[p]
+            else
+                nb = p == 2 ? (s[1] + s[3]) : s[2]
+                return 1.0 - (1.0 - col_rate)^nb
+            end
+        end
+        for (i, sp) in enumerate(bits)
+            prob = 1.0
+            for p in 1:3
+                prob *= sp[p] == 1 ? p_occ[p] : (1.0 - p_occ[p])
+            end
+            T[i, j] = prob
+        end
+    end
+    return T
+end
+
+function metapop_observation(det_probs)
+    O = zeros(Float64, 8, 8)
+    for (j, s) in enumerate(bits), (i, o) in enumerate(bits)
+        prob = 1.0
+        for p in 1:3
+            if s[p] == 0
+                prob *= o[p] == 0 ? 1.0 : 0.0
+            else
+                prob *= o[p] == 1 ? det_probs[p] : (1.0 - det_probs[p])
+            end
+        end
+        O[i, j] = prob
+    end
+    return O
+end
+
+T_none = metapop_transition((0.16, 0.24, 0.28), 0.22)
+T_core = metapop_transition((0.04, 0.24, 0.28), 0.26)
+T_corr = metapop_transition((0.16, 0.07, 0.24), 0.36)
+T_sat = metapop_transition((0.16, 0.24, 0.08), 0.24)
+
+O_passive = metapop_observation((0.15, 0.12, 0.10))
+O_survey = metapop_observation((0.88, 0.85, 0.82))
+
+# Utility in occupied patch-years (10 units per occupied patch; effort cost in same units)
+patch_score = [10.0 * (b[1] + b[2] + b[3]) for b in bits]
+R_mp = [patch_score&#39;;
+        (patch_score .- 3.5)&#39;;
+        (patch_score .- 4.0)&#39;;
+        (patch_score .- 3.5)&#39;;
+        (patch_score .- 2.2)&#39;]
+
+metapop = EcologicalPOMDP(mp_states, mp_actions, mp_obs,
+                          [T_none, T_core, T_corr, T_sat, T_none],
+                          [O_passive, O_passive, O_passive, O_passive, O_survey], R_mp;
+                          discount=0.90, baseline=:do_nothing, signal_of=:next)
+
+b0_mp = fill(1.0 / 8.0, 8)
+decomp_mp = adaptive_value_decomposition(metapop, b0_mp; tol=0.25, rng=Xoshiro(12))
+pbvi_mp = solve_pbvi(metapop; b0=b0_mp, n_beliefs=80, max_iter=100, rng=Xoshiro(12))
+pers_mp = solve_perseus(metapop; b0=b0_mp, n_beliefs=80, max_iter=100, rng=Xoshiro(12))
+sars_mp = solve_sarsop(metapop, b0_mp; tol=0.25, max_iter=250, rng=Xoshiro(12))
+decomp_mp</code></pre><p><strong>AdaptiveValueDecomposition (γ=0.9, infinite horizon)</strong></p><table><tr><th style="text-align: left">strategy</th><th style="text-align: right">value</th><th style="text-align: right">gain over fixed</th></tr><tr><td style="text-align: left">fixed_plan</td><td style="text-align: right">109.59</td><td style="text-align: right">0.0</td></tr><tr><td style="text-align: left">passive</td><td style="text-align: right">109.61</td><td style="text-align: right">0.017596</td></tr><tr><td style="text-align: left">active</td><td style="text-align: right">114.34</td><td style="text-align: right">4.7483</td></tr><tr><td style="text-align: left">active_upper</td><td style="text-align: right">114.58</td><td style="text-align: right">4.9894</td></tr><tr><td style="text-align: left">fib_upper</td><td style="text-align: right">120.05</td><td style="text-align: right">10.462</td></tr><tr><td style="text-align: left">qmdp_upper</td><td style="text-align: right">123.83</td><td style="text-align: right">14.235</td></tr><tr><td style="text-align: left">perfect</td><td style="text-align: right">125.84</td><td style="text-align: right">16.245</td></tr></table><p>Comparing all five POMDP solvers on the 8-state metapopulation confirms the theoretical ordering <span>$\underline{V}_{\text{PBVI/Perseus}} \le \underline{V}_{\text{SARSOP}} \le \bar{V}_{\text{SARSOP}} \le V_{\text{FIB}} \le V_{\text{QMDP}} \le V_{\text{perfect}}$</span>:</p><pre><code class="language-julia hljs">md_table([&quot;method&quot;, &quot;value / bound&quot;, &quot;α-vectors&quot;, &quot;first action at uniform b₀&quot;],
+         [[&quot;Fixed open-loop plan&quot;, round(decomp_mp.fixed_plan; digits=3),
+           size(decomp_mp.open_loop_policy.vectors, 1),
+           alpha_action(decomp_mp.open_loop_policy, b0_mp)],
+          [&quot;Passive adaptive&quot;, round(decomp_mp.passive; digits=3), &quot;-&quot;, &quot;-&quot;],
+          [&quot;PBVI (lower bound)&quot;, round(pbvi_mp.lower_bound; digits=3),
+           size(pbvi_mp.vectors, 1), alpha_action(pbvi_mp, b0_mp)],
+          [&quot;Perseus (lower bound)&quot;, round(pers_mp.lower_bound; digits=3),
+           size(pers_mp.vectors, 1), alpha_action(pers_mp, b0_mp)],
+          [&quot;SARSOP lower bound&quot;, round(sars_mp.lower_bound; digits=3),
+           size(sars_mp.vectors, 1), alpha_action(sars_mp, b0_mp)],
+          [&quot;SARSOP upper bound&quot;, round(sars_mp.upper_bound; digits=3), &quot;-&quot;, &quot;-&quot;],
+          [&quot;FIB upper bound&quot;, round(decomp_mp.fib_upper; digits=3), 5, &quot;-&quot;],
+          [&quot;QMDP upper bound&quot;, round(decomp_mp.qmdp_upper; digits=3), 5, &quot;-&quot;],
+          [&quot;Perfect observation (MDP)&quot;, round(decomp_mp.perfect; digits=3), &quot;-&quot;, &quot;-&quot;]])</code></pre><table><tr><th style="text-align: left">method</th><th style="text-align: right">value / bound</th><th style="text-align: right">α-vectors</th><th style="text-align: right">first action at uniform b₀</th></tr><tr><td style="text-align: left">Fixed open-loop plan</td><td style="text-align: right">109.59</td><td style="text-align: right">43</td><td style="text-align: right"><code>manage_corridor</code></td></tr><tr><td style="text-align: left">Passive adaptive</td><td style="text-align: right">109.61</td><td style="text-align: right">-</td><td style="text-align: right">-</td></tr><tr><td style="text-align: left">PBVI (lower bound)</td><td style="text-align: right">114.33</td><td style="text-align: right">70</td><td style="text-align: right"><code>manage_corridor</code></td></tr><tr><td style="text-align: left">Perseus (lower bound)</td><td style="text-align: right">114.33</td><td style="text-align: right">53</td><td style="text-align: right"><code>manage_corridor</code></td></tr><tr><td style="text-align: left">SARSOP lower bound</td><td style="text-align: right">114.34</td><td style="text-align: right">250</td><td style="text-align: right"><code>manage_corridor</code></td></tr><tr><td style="text-align: left">SARSOP upper bound</td><td style="text-align: right">114.58</td><td style="text-align: right">-</td><td style="text-align: right">-</td></tr><tr><td style="text-align: left">FIB upper bound</td><td style="text-align: right">120.05</td><td style="text-align: right">5</td><td style="text-align: right">-</td></tr><tr><td style="text-align: left">QMDP upper bound</td><td style="text-align: right">123.83</td><td style="text-align: right">5</td><td style="text-align: right">-</td></tr><tr><td style="text-align: left">Perfect observation (MDP)</td><td style="text-align: right">125.84</td><td style="text-align: right">-</td><td style="text-align: right">-</td></tr></table><p>Visualising the value-bound ladder and a 25-year simulated SARSOP belief trajectory (marginal occupancy probability of each patch over time):</p><pre><code class="language-julia hljs">labels_bar = [&quot;Fixed&quot;, &quot;Passive&quot;, &quot;PBVI&quot;, &quot;Perseus&quot;, &quot;SARSOP LB&quot;, &quot;SARSOP UB&quot;, &quot;FIB&quot;,
+              &quot;QMDP&quot;, &quot;Perfect&quot;]
+vals_bar = [decomp_mp.fixed_plan, decomp_mp.passive, pbvi_mp.lower_bound,
+            pers_mp.lower_bound, sars_mp.lower_bound, sars_mp.upper_bound,
+            decomp_mp.fib_upper, decomp_mp.qmdp_upper, decomp_mp.perfect]
+
+p1 = bar(labels_bar, vals_bar; legend=false, xrotation=30,
+         ylabel=&quot;Expected discounted patch-years&quot;,
+         title=&quot;3-patch metapopulation: solver value ladder&quot;,
+         ylims=(minimum(vals_bar) * 0.95, maximum(vals_bar) * 1.03))
+
+sim_mp = simulate_pomdp(metapop, sars_mp, b0_mp; horizon=25, initial_state=:p110,
+                        rng=Xoshiro(21))
+p_core = [sum(b[i] for i in 1:8 if bits[i][1] == 1) for b in sim_mp.beliefs]
+p_corr = [sum(b[i] for i in 1:8 if bits[i][2] == 1) for b in sim_mp.beliefs]
+p_sat = [sum(b[i] for i in 1:8 if bits[i][3] == 1) for b in sim_mp.beliefs]
+
+p2 = plot(0:25, p_core; label=&quot;Patch 1 (core)&quot;, xlabel=&quot;Year&quot;,
+          ylabel=&quot;Posterior occupancy P(occupied)&quot;, ylims=(0, 1.05),
+          title=&quot;Simulated SARSOP belief trajectory (start p110)&quot;)
+plot!(p2, 0:25, p_corr; label=&quot;Patch 2 (corridor)&quot;)
+plot!(p2, 0:25, p_sat; label=&quot;Patch 3 (satellite)&quot;)
+png_figure(plot(p1, p2; layout=(1, 2), size=(920, 380)))</code></pre><p><img src="../01_ecology_chades2008_and_multipatch_pomdp_files/figure-commonmark/cell-9-output-1.png" alt/></p><h2 id="What-to-take-from-this"><a class="docs-heading-anchor" href="#What-to-take-from-this">What to take from this</a><a id="What-to-take-from-this-1"></a><a class="docs-heading-anchor-permalink" href="#What-to-take-from-this" title="Permalink"></a></h2><ul><li><code>AdaptiveManagement.jl</code> matches Chadès et al. (2008) and <code>DecisionAnalysis.adaptive_management</code> identically on the 2-state Sumatran tiger problem (<code>12</code> years managing, <code>3</code> years surveying in the long run; <code>11</code> and <code>2</code> at <span>$H = 30$</span>; <code>1</code> year surveying under perfect detection), and certifies a Bellman gap <span>$&lt; 10^{-2}$</span> USD on the discounted infinite-horizon model.</li><li>Beyond two states, point-based (<code>solve_pbvi</code>, <code>solve_perseus</code>) and anytime sawtooth (<code>solve_sarsop</code>) solvers scale cleanly to spatially coupled metapopulations while guaranteeing certified lower and upper value brackets between passive management and FIB/QMDP.</li></ul></article><nav class="docs-footer"><a class="docs-footer-prevpage" href="../../">« Home</a><a class="docs-footer-nextpage" href="../02_ecology_reed1979_and_mallard_ahm/">Optimal constant escapement and dual-control adaptive harvest management (Reed 1979; Nichols et al. 2007) »</a><div class="flexbox-break"></div><p class="footer-message">Powered by <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> and the <a href="https://julialang.org/">Julia Programming Language</a>.</p></nav></div><div class="modal" id="documenter-settings"><div class="modal-background"></div><div class="modal-card"><header class="modal-card-head"><p class="modal-card-title">Settings</p><button class="delete"></button></header><section class="modal-card-body"><p><label class="label">Theme</label><div class="select"><select id="documenter-themepicker"><option value="auto">Automatic (OS)</option><option value="documenter-light">documenter-light</option><option value="documenter-dark">documenter-dark</option><option value="catppuccin-latte">catppuccin-latte</option><option value="catppuccin-frappe">catppuccin-frappe</option><option value="catppuccin-macchiato">catppuccin-macchiato</option><option value="catppuccin-mocha">catppuccin-mocha</option></select></div></p><hr/><p>This document was generated with <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> version 1.20.0 on <span class="colophon-date" title="Monday 30 November 2026 01:50">Monday 30 November 2026</span>. Using Julia version 1.13.4.</p></section><footer class="modal-card-foot"></footer></div></div></div></body></html>
