@@ -8,7 +8,7 @@ Bidirectional bridge between `AdaptiveManagement.jl` and `FiniteKernels.jl`:
 - Export single-action or policy-induced closed-loop transition kernels as
   `FiniteKernels.FiniteKernel`.
 - Perform Bayesian [`belief_update`](@ref) directly on `FiniteKernel` prior states via
-  `FiniteKernels.invert_kernel` (verifying exact categorical Bayesian coherence).
+  `FiniteKernels.invert_kernel` (verifying exact Bayesian coherence).
 """
 module AdaptiveManagementFiniteKernelsExt
 

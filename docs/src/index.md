@@ -7,10 +7,10 @@ dynamic programming, ecological model predictive control with particle belief fi
 harvest control rules and closed-loop Management Strategy Evaluation (MSE), and conservation
 real options.
 
-The package is strictly **Catlab-free** (ADR 0009): its hard dependencies are Julia standard
-libraries, `Distributions`, `EcologicalInterfaces`, `JuMP` (solver-agnostic; no solver in
-`[deps]`), and `Tables`. Weak-dependency extensions bridge directly to `FiniteKernels.jl`,
-`DecisionAnalysis.jl`, `ResilienceCore.jl`, and `SciMLBase.jl`.
+Its hard dependencies are Julia standard libraries, `Distributions`, `EcologicalInterfaces`,
+`JuMP` (solver-agnostic; pass any JuMP-compatible solver), and `Tables`. Optional
+weak-dependency extensions bridge directly to `FiniteKernels.jl`, `DecisionAnalysis.jl`,
+`ResilienceCore.jl`, `SciMLBase.jl`, and `POMDPs.jl`.
 
 ## Overview
 

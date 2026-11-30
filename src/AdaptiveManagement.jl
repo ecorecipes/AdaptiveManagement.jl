@@ -8,11 +8,10 @@ dynamic programming, ecological model predictive control with particle filtering
 control rules and closed-loop Management Strategy Evaluation (MSE), and conservation real
 options.
 
-Strictly Catlab-free core (ADR 0009): depends only on standard libraries, `Distributions`,
-`EcologicalInterfaces`, `JuMP` (solver-agnostic; no solver in `[deps]`), and `Tables`.
-Weak-dependency extensions integrate `FiniteKernels`, `DecisionAnalysis`, `ResilienceCore`,
-and `SciMLBase`. Defines none of `compose`, `otimes`, `id`, `mcopy`, `delete`, `braid`,
-`dom`, `codom`, `regret`, or `regrets`.
+Depends only on Julia standard libraries, `Distributions`, `EcologicalInterfaces`, `JuMP`
+(solver-agnostic; pass any JuMP-compatible solver), and `Tables`, with optional
+weak-dependency extensions for `FiniteKernels`, `DecisionAnalysis`, `ResilienceCore`,
+`SciMLBase`, and `POMDPs`.
 
 ## Conventions
 
@@ -38,7 +37,7 @@ using Random: AbstractRNG, Xoshiro
 using Statistics: mean, std
 using Tables: Tables
 
-# Exceptions (ADR 0013)
+# Exceptions
 export AdaptiveManagementError, MDPDomainError, POMDPDomainError, ConvergenceError,
        MissingAdaptiveExtensionError
 

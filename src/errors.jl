@@ -1,4 +1,4 @@
-# Exceptions of AdaptiveManagement (ADR 0013).
+# Exceptions of AdaptiveManagement.
 # Every exception the package defines lives in this file, carries structured context,
 # defines `Base.showerror`, and subtypes `AdaptiveManagementError`.
 # Library code never calls bare `error(...)`; invalid scalar/keyword arguments raise

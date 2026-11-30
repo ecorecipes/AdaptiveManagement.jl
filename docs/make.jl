@@ -30,8 +30,7 @@ other = filter(p -> !(p in ecology), tutorials)
 isempty(other) || push!(pages, "Tutorials" => other)
 isempty(ecology) || push!(pages, "Case studies" => ecology)
 append!(pages,
-        Any["Categorical architecture" => "categorical.md",
-            "API Reference" => ["MDPs and Constrained MDPs" => "api/mdp.md",
+        Any["API Reference" => ["MDPs and Constrained MDPs" => "api/mdp.md",
                                 "POMDPs and Multi-Model Adaptive Management" => "api/pomdp.md",
                                 "Continuous-State SDP and Real Options" => "api/continuous_and_options.md",
                                 "MPC, Particle Filtering, HCRs and MSE" => "api/control_and_mse.md",

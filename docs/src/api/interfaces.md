@@ -51,7 +51,7 @@ extensions:
   `POMDPs.POMDP` models via [`as_pomdps_mdp`](@ref) and [`as_pomdps_pomdp`](@ref),
   interoperating directly with `DiscreteValueIteration.jl` and `NativeSARSOP.jl`.
 
-## Exceptions (ADR 0013)
+## Exceptions
 
 ```@docs
 AdaptiveManagementError
