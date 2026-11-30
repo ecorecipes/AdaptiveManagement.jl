@@ -1,0 +1,97 @@
+{
+  "provenance": {
+    "script": "validation/mdp_pomdp_reference.R",
+    "r_version": "R version 4.6.0 (2026-04-24)",
+    "MDPtoolbox": "4.0.4",
+    "pomdp": "1.2.7",
+    "pomdpSolve": "1.0.7",
+    "jsonlite": "2.0.0",
+    "note": "All matrices defined from scratch in script; R packages invoked only as numerical reference oracles."
+  },
+  "mdps": {
+    "marescot_conservation": {
+      "discount": 0.95,
+      "vi_values": [0, 1271.912307167479, 1402.220734561557, 1496.958845418984],
+      "vi_policy": [1, 4, 4, 2],
+      "pi_values": [0, 1271.912307167482, 1402.22073456156, 1496.958845418987],
+      "pi_policy": [1, 4, 4, 2],
+      "fh10_values_t1": [0, 461.65316487948, 561.395067398238, 655.77289092075],
+      "fh10_policy_t1": [1, 4, 4, 2],
+      "fh25_values_t1": [0, 905.288951448051, 1021.766784007467, 1116.341880232213],
+      "fh25_policy_t1": [1, 4, 4, 2]
+    },
+    "stochastic_fishery": {
+      "discount": 0.9,
+      "vi_values": [0, 97.672156922642, 136.34487784352, 168.51440942515, 197.833781152899],
+      "vi_policy": [1, 1, 1, 2, 3],
+      "pi_values": [0, 97.672156922643, 136.344877843521, 168.514409425151, 197.8337811529],
+      "pi_policy": [1, 1, 1, 2, 3],
+      "fh15_values_t1": [0, 79.268376157233, 114.337010597654, 146.273909540384, 175.593281268133],
+      "fh15_policy_t1": [1, 1, 1, 2, 3]
+    },
+    "chades_underlying_mdp": {
+      "discount": 0.95,
+      "vi_values": [1485472.9601337719, 0],
+      "vi_policy": [2, 1],
+      "pi_values": [1485472.960133774, 0],
+      "pi_policy": [2, 1],
+      "fh30_undiscounted_values_t1": [2249230.0405997876, 0],
+      "fh30_undiscounted_policy_t1": [2, 1]
+    }
+  },
+  "pomdps": {
+    "chades2008_discounted": {
+      "discount": 0.95,
+      "beliefs": [
+        [1, 0],
+        [0.8, 0.2],
+        [0.5, 0.5],
+        [0.2, 0.8],
+        [0, 1]
+      ],
+      "exact_incprune_values": [1405287.0854836765, 1097129.67047039, 664901.59264061786, 257536.94947146514, 0],
+      "grid_values": [1405287.0854836677, 1097129.6704703791, 664901.59264060366, 257536.94947144776, -1.986492031929e-08],
+      "incprune_converged": true,
+      "incprune_n_alpha": 13
+    },
+    "chades2008_finite_h10": {
+      "horizon": 10,
+      "discount": 1,
+      "beliefs": [
+        [1, 0],
+        [0.8, 0.2],
+        [0.5, 0.5],
+        [0.2, 0.8],
+        [0, 1]
+      ],
+      "exact_incprune_values": [1217309.2652986108, 955188.98991432518, 580399.98367171653, 228381.31899488039, 0],
+      "incprune_n_alpha": 6
+    },
+    "twopatch_metapop": {
+      "discount": 0.85,
+      "beliefs": [
+        [0.25, 0.25, 0.25, 0.25],
+        [0.1, 0.2, 0.3, 0.4],
+        [0, 0, 0, 1],
+        [0.4, 0.3, 0.2, 0.1]
+      ],
+      "grid_values": [48.499225194932, 63.749634023256, 86.076886175973, 34.944290791602],
+      "grid_converged": true,
+      "grid_n_alpha": 32,
+      "fh4_exact_incprune_values": [30.617820728027, 39.025024270703, 54.372199664063, 22.210617185352],
+      "fh4_n_alpha": 3
+    },
+    "cassandra_tiger": {
+      "discount": 0.75,
+      "beliefs": [
+        [0.5, 0.5],
+        [0.85, 0.15],
+        [0.95, 0.05],
+        [0.1, 0.9]
+      ],
+      "exact_incprune_values": [1.933438985298, 3.911251980544, 5.950079238864, 4.7798137872],
+      "incprune_converged": true,
+      "incprune_n_alpha": 9
+    }
+  }
+}

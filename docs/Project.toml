@@ -1,0 +1,13 @@
+[deps]
+AdaptiveManagement = "c304ce9d-983b-4867-9f5f-514f7a675d01"
+Documenter = "e30172f5-a6a5-5a46-863b-614d45cd2de4"
+EcologicalInterfaces = "8e6d5b20-9a4f-4c72-b61e-3f2d7c8a9104"
+
+[sources]
+AdaptiveManagement = {path = ".."}
+EcologicalInterfaces = {url = "https://github.com/ecorecipes/EcologicalInterfaces.jl"}
+
+[compat]
+Documenter = "1"
+EcologicalInterfaces = "0.1"
+julia = "1.13"

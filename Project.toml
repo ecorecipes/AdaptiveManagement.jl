@@ -1,0 +1,75 @@
+name = "AdaptiveManagement"
+uuid = "c304ce9d-983b-4867-9f5f-514f7a675d01"
+version = "0.1.0"
+authors = ["Simon Frost"]
+
+[deps]
+Distributions = "31c24e10-a181-5473-b8eb-7969acd0382f"
+EcologicalInterfaces = "8e6d5b20-9a4f-4c72-b61e-3f2d7c8a9104"
+JuMP = "4076af6c-e467-56ae-b986-b466b2749572"
+LinearAlgebra = "37e2e46d-f89d-539d-b4ee-838fcccc9c8e"
+Logging = "56ddb016-857b-54e1-b83d-db4d58db5568"
+Random = "9a3f8284-a2c9-5f02-9a11-845980a1fd5c"
+Statistics = "10745b16-79ce-11e8-11f9-7d13ad32a3b2"
+Tables = "bd369af6-aec1-5ad0-b16a-f7cc5008161c"
+
+[weakdeps]
+DecisionAnalysis = "6a9d793e-d09c-4461-8cb4-55c12d181024"
+FiniteKernels = "2ee73795-50db-4096-9573-22982ed4949b"
+POMDPTools = "7588e00f-9cae-40de-98dc-e0c70c48cdd7"
+POMDPs = "a93abf59-7444-517b-a68a-c42f96afdd7d"
+ResilienceCore = "e31f93f6-99b1-4a70-b0c5-c402beffe4e1"
+SciMLBase = "0bca4576-84f4-4d90-8ffe-ffa030f20462"
+
+[sources]
+DecisionAnalysis = {url = "https://github.com/ecorecipes/DecisionAnalysis.jl"}
+EcologicalInterfaces = {rev = "main", url = "https://github.com/ecorecipes/EcologicalInterfaces.jl"}
+FiniteKernels = {url = "https://github.com/ecorecipes/FiniteKernels.jl"}
+ResilienceCore = {url = "https://github.com/ecorecipes/ResilienceCore.jl"}
+
+[extensions]
+AdaptiveManagementDecisionAnalysisExt = "DecisionAnalysis"
+AdaptiveManagementFiniteKernelsExt = "FiniteKernels"
+AdaptiveManagementPOMDPsExt = ["POMDPs", "POMDPTools"]
+AdaptiveManagementResilienceCoreExt = "ResilienceCore"
+AdaptiveManagementSciMLBaseExt = "SciMLBase"
+
+[compat]
+Aqua = "0.8"
+DecisionAnalysis = "0.1"
+DiscreteValueIteration = "0.4"
+Distributions = "0.25"
+EcologicalInterfaces = "0.1"
+FiniteKernels = "0.1"
+HiGHS = "1"
+JSON = "1"
+JuMP = "1.32"
+LinearAlgebra = "1"
+Logging = "1"
+NativeSARSOP = "0.1"
+POMDPTools = "1"
+POMDPs = "0.9, 1"
+Random = "1"
+ResilienceCore = "0.1"
+SciMLBase = "2, 3"
+Statistics = "1"
+Tables = "1"
+Test = "1"
+julia = "1.13"
+
+[extras]
+Aqua = "4c88cf16-eb10-579e-8560-4a9242c79595"
+DecisionAnalysis = "6a9d793e-d09c-4461-8cb4-55c12d181024"
+DiscreteValueIteration = "4b033969-44f6-5439-a48b-c11fa3648068"
+FiniteKernels = "2ee73795-50db-4096-9573-22982ed4949b"
+HiGHS = "87dc4568-4c63-4d18-b0c0-bb2238e4078b"
+JSON = "682c06a0-de6a-54ab-a142-c8b1cf79cde6"
+NativeSARSOP = "a07c76ea-660d-4c9a-8028-2e6dbd212cb8"
+POMDPTools = "7588e00f-9cae-40de-98dc-e0c70c48cdd7"
+POMDPs = "a93abf59-7444-517b-a68a-c42f96afdd7d"
+ResilienceCore = "e31f93f6-99b1-4a70-b0c5-c402beffe4e1"
+SciMLBase = "0bca4576-84f4-4d90-8ffe-ffa030f20462"
+Test = "8dfed614-e22c-5e08-85e1-65c5234f0b40"
+
+[targets]
+test = ["Aqua", "DecisionAnalysis", "DiscreteValueIteration", "FiniteKernels", "HiGHS", "JSON", "NativeSARSOP", "POMDPTools", "POMDPs", "ResilienceCore", "SciMLBase", "Test"]
