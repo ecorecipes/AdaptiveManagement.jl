@@ -61,6 +61,10 @@ using AdaptiveManagement
         pi_sol = policy_iteration(mdp)
         @test vi.converged && pi_sol.converged
         @test policy_actions(vi) == policy_actions(pi_sol)
+        @test vi.policy_actions == policy_actions(vi)
+        @test pi_sol.policy_actions == policy_actions(pi_sol)
+        @test :policy_actions in propertynames(vi)
+        @test :policy in propertynames(vi)
         @test isapprox(vi.values, pi_sol.values; atol=1e-9)
         @test policy_action(pi_sol, :extinct) === :do_nothing
         @test policy_action(pi_sol, :low) in (:restore, :intensive)
@@ -108,7 +112,7 @@ using AdaptiveManagement
         T1 = Rational{BigInt}[1//1 1//2; 0//1 1//2]
         T2 = Rational{BigInt}[3//4 1//4; 1//4 3//4]
         R = Rational{BigInt}[0//1 10//1; -2//1 8//1]
-        mdp_r = EcologicalMDP([:low, :high], [:wait, :boost], [T1, T2], R; discount=1//2)
+        mdp_r = EcologicalMDP([:low, :high], [:wait, :boost], [T1, T2], R; discount=1 // 2)
         pi_r = policy_iteration(mdp_r)
         @test eltype(pi_r.values) == Rational{BigInt}
         @test pi_r.converged

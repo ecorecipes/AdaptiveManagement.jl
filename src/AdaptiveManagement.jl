@@ -34,7 +34,7 @@ using JuMP: JuMP
 using LinearAlgebra: Diagonal, I, SymTridiagonal, dot, eigen, mul!, norm, qr
 using Logging: Logging
 using Random: AbstractRNG, Xoshiro
-using Statistics: mean, std
+using Statistics: mean, quantile, std
 using Tables: Tables
 
 # Exceptions
@@ -75,7 +75,8 @@ export ParticleBeliefFilter, ParticleState, init_particle_filter, update_particl
 export AbstractHCR, ConstantEscapementHCR, ConstantRateHCR, HockeyStickHCR,
        ThresholdTriggerHCR, apply_hcr, OperatingModel, ObservationErrorModel,
        ImplementationErrorModel, MPCProcedure, POMDPProcedure, MSEResult, MSEComparison,
-       ManagedOperatingModel, MSEReplicateTrajectory, run_mse, compare_procedures
+       ManagedOperatingModel, MSEReplicateTrajectory, run_mse, compare_procedures,
+       mean_biomass_trajectory, mean_catch_trajectory, biomass_quantiles
 
 # Conservation Real Options & Optimal Stopping
 export OptimalStoppingProblem, OptimalStoppingResult, geometric_binomial_stopping,

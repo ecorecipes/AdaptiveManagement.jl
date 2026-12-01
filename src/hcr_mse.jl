@@ -408,6 +408,56 @@ struct MSEResult
 end
 
 """
+    mean_biomass_trajectory(r::MSEResult) -> Vector{Float64}
+
+Return the length-`(r.horizon + 1)` mean true biomass trajectory across all MSE replicates
+for time steps `t = 0, 1, …, r.horizon` (averaging `r.biomass` across replicates, `dims = 1`).
+"""
+function mean_biomass_trajectory(r::MSEResult)
+    return vec(mean(r.biomass; dims=1))
+end
+
+"""
+    mean_catch_trajectory(r::MSEResult) -> Vector{Float64}
+
+Return the length-`r.horizon` mean realised catch trajectory across all MSE replicates for
+periods `t = 1, …, r.horizon` (averaging `r.catches` across replicates, `dims = 1`).
+"""
+function mean_catch_trajectory(r::MSEResult)
+    return vec(mean(r.catches; dims=1))
+end
+
+"""
+    biomass_quantiles(r::MSEResult, qs::AbstractVector{<:Real}) -> Matrix{Float64}
+
+Compute empirical biomass quantiles across all MSE replicates at every time step
+`t = 0, 1, …, r.horizon`.
+
+Returns a `(length(qs), r.horizon + 1)` matrix `Q` whose row `k` (`Q[k, :]`) is the
+`qs[k]`-quantile trajectory over time (matching the column time axis of `r.biomass`).
+Throws `ArgumentError` if `qs` is empty or any entry lies outside `[0, 1]`.
+"""
+function biomass_quantiles(r::MSEResult, qs::AbstractVector{<:Real})
+    isempty(qs) && throw(ArgumentError("qs must be non-empty"))
+    qvec = Vector{Float64}(undef, length(qs))
+    for (k, q) in enumerate(qs)
+        qf = Float64(q)
+        (isfinite(qf) && 0.0 <= qf <= 1.0) ||
+            throw(ArgumentError("quantiles must lie in [0, 1], got $q"))
+        qvec[k] = qf
+    end
+    T = size(r.biomass, 2)
+    out = Matrix{Float64}(undef, length(qvec), T)
+    for t in 1:T
+        col = view(r.biomass, :, t)
+        for k in eachindex(qvec)
+            out[k, t] = Float64(quantile(col, qvec[k]))
+        end
+    end
+    return out
+end
+
+"""
     MSEComparison
 
 Side-by-side comparison of multiple management procedures evaluated on the same

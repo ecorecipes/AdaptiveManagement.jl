@@ -218,6 +218,9 @@ Fields:
 - `q_values::Matrix{T}`: state-action value matrix `Q[a, s]`.
 - `method::Symbol`: solver identifier (`:value_iteration`, `:policy_iteration`, `:cmdp`).
 - `iterations::Int`, `residual::Float64`, `converged::Bool`, `is_randomized::Bool`.
+
+Also exposes the virtual property `pol.policy_actions` (returning `policy_actions(pol)`,
+the `Vector{Symbol}` of prescribed action labels across all states).
 """
 struct MDPPolicy{T<:Real}
     states::Vector{Symbol}
@@ -231,6 +234,17 @@ struct MDPPolicy{T<:Real}
     residual::Float64
     converged::Bool
     is_randomized::Bool
+end
+
+function Base.getproperty(pol::MDPPolicy, s::Symbol)
+    if s === :policy_actions
+        return policy_actions(pol)
+    end
+    return getfield(pol, s)
+end
+
+function Base.propertynames(pol::MDPPolicy, private::Bool=false)
+    return (fieldnames(typeof(pol))..., :policy_actions)
 end
 
 """

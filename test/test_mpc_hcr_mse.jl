@@ -148,6 +148,22 @@ using AdaptiveManagement
             @test r.aav >= 0.0
         end
 
+        # Orientation-safe MSEResult trajectory accessors
+        r_hs = comp.results[2]
+        mb = mean_biomass_trajectory(r_hs)
+        mc = mean_catch_trajectory(r_hs)
+        bq = biomass_quantiles(r_hs, [0.1, 0.5, 0.9])
+        @test mb isa Vector{Float64} && length(mb) == r_hs.horizon + 1
+        @test mc isa Vector{Float64} && length(mc) == r_hs.horizon
+        @test isapprox(mb, vec(mean(r_hs.biomass; dims=1)); atol=1e-13)
+        @test isapprox(mc, vec(mean(r_hs.catches; dims=1)); atol=1e-13)
+        @test isapprox(mean(mc), r_hs.mean_yield; atol=1e-12)
+        @test bq isa Matrix{Float64} && size(bq) == (3, r_hs.horizon + 1)
+        @test all(bq[1, t] <= bq[2, t] <= bq[3, t] for t in axes(bq, 2))
+        @test_throws ArgumentError biomass_quantiles(r_hs, Float64[])
+        @test_throws ArgumentError biomass_quantiles(r_hs, [-0.1, 0.5])
+        @test_throws ArgumentError biomass_quantiles(r_hs, [0.5, 1.1])
+
         # EcologicalInterfaces verbs on OperatingModel
         om_p = with_parameters(om, (; r=0.52))
         @test om_p.params[1].r == 0.52

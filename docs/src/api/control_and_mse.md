@@ -48,4 +48,7 @@ ManagedOperatingModel
 MSEReplicateTrajectory
 run_mse
 compare_procedures
+mean_biomass_trajectory
+mean_catch_trajectory
+biomass_quantiles
 ```
