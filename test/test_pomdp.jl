@@ -7,39 +7,53 @@ using AdaptiveManagement
         states = [:extant, :extinct]
         actions = [:nothing, :manage, :survey]
         obs = [:absent, :present]
-        T_u = Rational{BigInt}[9//10 0//1; 1//10 1//1]
-        T_m = Rational{BigInt}[95//100 0//1; 5//100 1//1]
-        O_p = Rational{BigInt}[99//100 1//1; 1//100 0//1]
-        O_s = Rational{BigInt}[2//10 1//1; 8//10 0//1]
-        R = Rational{BigInt}[100//1 0//1; 80//1 -20//1; 90//1 -10//1]
+        T_u = Rational{BigInt}[9 // 10 0 // 1; 1 // 10 1 // 1]
+        T_m = Rational{BigInt}[95 // 100 0 // 1; 5 // 100 1 // 1]
+        O_p = Rational{BigInt}[99 // 100 1 // 1; 1 // 100 0 // 1]
+        O_s = Rational{BigInt}[2 // 10 1 // 1; 8 // 10 0 // 1]
+        R = Rational{BigInt}[100 // 1 0 // 1; 80 // 1 -20 // 1; 90 // 1 -10 // 1]
 
-        pomdp_next = EcologicalPOMDP(states, actions, obs, [T_u, T_m, T_u],
-                                     [O_p, O_p, O_s], R; discount=9//10, signal_of=:next)
-        pomdp_curr = EcologicalPOMDP(states, actions, obs, [T_u, T_m, T_u],
-                                     [O_p, O_p, O_s], R; discount=9//10, signal_of=:current)
+        pomdp_next = EcologicalPOMDP(
+            states, actions, obs, [T_u, T_m, T_u],
+            [O_p, O_p, O_s], R; discount = 9 // 10, signal_of = :next
+        )
+        pomdp_curr = EcologicalPOMDP(
+            states, actions, obs, [T_u, T_m, T_u],
+            [O_p, O_p, O_s], R; discount = 9 // 10, signal_of = :current
+        )
         @test n_states(pomdp_next) == 2
         @test n_observations(pomdp_next) == 2
         @test observation_labels(pomdp_next) == obs
 
         # Exact rational update on sighting (:present) with signal_of=:next -> certain extant!
-        b_next, p_pres = belief_update(pomdp_next, Rational{BigInt}[1//2, 1//2], :survey,
-                                       :present)
-        @test b_next == Rational{BigInt}[1//1, 0//1]
+        b_next, p_pres = belief_update(
+            pomdp_next, Rational{BigInt}[1 // 2, 1 // 2], :survey,
+            :present
+        )
+        @test b_next == Rational{BigInt}[1 // 1, 0 // 1]
         @test p_pres == (9 // 20) * (8 // 10)
         # Exact rational update on sighting with signal_of=:current -> moves one step to [9/10, 1/10]
-        b_curr, p_curr = belief_update(pomdp_curr, Rational{BigInt}[1//2, 1//2], :survey,
-                                       :present)
-        @test b_curr == Rational{BigInt}[9//10, 1//10]
+        b_curr, p_curr = belief_update(
+            pomdp_curr, Rational{BigInt}[1 // 2, 1 // 2], :survey,
+            :present
+        )
+        @test b_curr == Rational{BigInt}[9 // 10, 1 // 10]
         @test p_curr == (1 // 2) * (8 // 10)
         # Zero-probability observation returns zero vector and 0 probability
-        b_zero, p_zero = belief_update(pomdp_next, Rational{BigInt}[0//1, 1//1], :survey,
-                                       :present)
-        @test p_zero == 0 // 1 && b_zero == Rational{BigInt}[0//1, 0//1]
+        b_zero, p_zero = belief_update(
+            pomdp_next, Rational{BigInt}[0 // 1, 1 // 1], :survey,
+            :present
+        )
+        @test p_zero == 0 // 1 && b_zero == Rational{BigInt}[0 // 1, 0 // 1]
 
-        @test_throws POMDPDomainError EcologicalPOMDP(pomdp_next.mdp, obs, [O_p, O_p, O_s];
-                                                      signal_of=:invalid)
-        @test_throws POMDPDomainError belief_update(pomdp_next, [0.6, 0.6], :survey,
-                                                    :present)
+        @test_throws POMDPDomainError EcologicalPOMDP(
+            pomdp_next.mdp, obs, [O_p, O_p, O_s];
+            signal_of = :invalid
+        )
+        @test_throws POMDPDomainError belief_update(
+            pomdp_next, [0.6, 0.6], :survey,
+            :present
+        )
     end
 
     @testset "3-patch cryptic metapopulation POMDP (8 states): QMDP, FIB, PBVI, Perseus, SARSOP" begin
@@ -90,8 +104,8 @@ using AdaptiveManagement
             return O
         end
 
-        T_none = patch_transition((0.18, 0.25, 0.30), 0.20)
-        T_core = patch_transition((0.05, 0.25, 0.30), 0.25)
+        T_none = patch_transition((0.18, 0.25, 0.3), 0.2)
+        T_core = patch_transition((0.05, 0.25, 0.3), 0.25)
         T_corr = patch_transition((0.18, 0.08, 0.25), 0.35)
         T_surv = T_none
         O_pass = patch_obs(0.15)
@@ -99,37 +113,39 @@ using AdaptiveManagement
         patch_vals = [10.0 * (b[1] + b[2] + b[3]) for b in bits]
         R = [patch_vals'; (patch_vals .- 3.5)'; (patch_vals .- 4.0)'; (patch_vals .- 2.0)']
 
-        pomdp = EcologicalPOMDP(states, actions, observations,
-                                [T_none, T_core, T_corr, T_surv],
-                                [O_pass, O_pass, O_pass, O_surv], R; discount=0.9,
-                                baseline=:do_nothing)
+        pomdp = EcologicalPOMDP(
+            states, actions, observations,
+            [T_none, T_core, T_corr, T_surv],
+            [O_pass, O_pass, O_pass, O_surv], R; discount = 0.9,
+            baseline = :do_nothing
+        )
         b0 = fill(1.0 / 8.0, 8)
 
         qmdp = solve_qmdp(pomdp; b0)
         fib = solve_fib(pomdp; b0)
-        pbvi = solve_pbvi(pomdp; b0, n_beliefs=60, max_iter=80, rng=Xoshiro(11))
-        pers = solve_perseus(pomdp; b0, n_beliefs=60, max_iter=80, rng=Xoshiro(11))
-        sars = solve_sarsop(pomdp, b0; tol=0.25, max_iter=200, rng=Xoshiro(11))
+        pbvi = solve_pbvi(pomdp; b0, n_beliefs = 60, max_iter = 80, rng = Xoshiro(11))
+        pers = solve_perseus(pomdp; b0, n_beliefs = 60, max_iter = 80, rng = Xoshiro(11))
+        sars = solve_sarsop(pomdp, b0; tol = 0.25, max_iter = 200, rng = Xoshiro(11))
 
-        @test pbvi.lower_bound <= sars.upper_bound + 1e-6
-        @test pers.lower_bound <= sars.upper_bound + 1e-6
-        @test sars.lower_bound <= sars.upper_bound + 1e-9
-        @test sars.upper_bound <= fib.upper_bound + 1e-6
-        @test fib.upper_bound <= qmdp.upper_bound + 1e-6
+        @test pbvi.lower_bound <= sars.upper_bound + 1.0e-6
+        @test pers.lower_bound <= sars.upper_bound + 1.0e-6
+        @test sars.lower_bound <= sars.upper_bound + 1.0e-9
+        @test sars.upper_bound <= fib.upper_bound + 1.0e-6
+        @test fib.upper_bound <= qmdp.upper_bound + 1.0e-6
         @test alpha_action(sars, b0) in actions
 
-        decomp = adaptive_value_decomposition(pomdp, b0; tol=0.25, rng=Xoshiro(12))
-        @test decomp.fixed_plan <= decomp.passive + 1e-6
-        @test decomp.passive <= decomp.active + 1e-6
-        @test decomp.active <= decomp.active_upper + 1e-6
-        @test decomp.active_upper <= decomp.fib_upper + 1e-6
-        @test decomp.fib_upper <= decomp.qmdp_upper + 1e-6
-        @test decomp.qmdp_upper <= decomp.perfect + 1e-6
+        decomp = adaptive_value_decomposition(pomdp, b0; tol = 0.25, rng = Xoshiro(12))
+        @test decomp.fixed_plan <= decomp.passive + 1.0e-6
+        @test decomp.passive <= decomp.active + 1.0e-6
+        @test decomp.active <= decomp.active_upper + 1.0e-6
+        @test decomp.active_upper <= decomp.fib_upper + 1.0e-6
+        @test decomp.fib_upper <= decomp.qmdp_upper + 1.0e-6
+        @test decomp.qmdp_upper <= decomp.perfect + 1.0e-6
 
-        sim = simulate_pomdp(pomdp, sars, b0; horizon=15, rng=Xoshiro(99))
+        sim = simulate_pomdp(pomdp, sars, b0; horizon = 15, rng = Xoshiro(99))
         @test length(sim.states) == 16
         @test length(sim.beliefs) == 16
-        @test all(b -> isapprox(sum(b), 1.0; atol=1e-9), sim.beliefs)
+        @test all(b -> isapprox(sum(b), 1.0; atol = 1.0e-9), sim.beliefs)
     end
 
     @testset "Scalable 50-state ecological POMDP via PBVI" begin
@@ -154,26 +170,28 @@ using AdaptiveManagement
             end
             return T
         end
-        T_cons = bd_matrix(0.40, 0.20)
-        T_harv = bd_matrix(0.20, 0.45)
+        T_cons = bd_matrix(0.4, 0.2)
+        T_harv = bd_matrix(0.2, 0.45)
         O = zeros(Float64, 3, ns)
         for s in 1:ns
             if s <= 15
-                O[:, s] = [0.75, 0.20, 0.05]
+                O[:, s] = [0.75, 0.2, 0.05]
             elseif s <= 35
-                O[:, s] = [0.15, 0.70, 0.15]
+                O[:, s] = [0.15, 0.7, 0.15]
             else
-                O[:, s] = [0.05, 0.20, 0.75]
+                O[:, s] = [0.05, 0.2, 0.75]
             end
         end
         R = [Float64[0.1 * s for s in 1:ns]'; Float64[0.35 * s for s in 1:ns]']
-        pomdp50 = EcologicalPOMDP(states, actions, observations, [T_cons, T_harv], O, R;
-                                  discount=0.9)
+        pomdp50 = EcologicalPOMDP(
+            states, actions, observations, [T_cons, T_harv], O, R;
+            discount = 0.9
+        )
         b0 = fill(1.0 / ns, ns)
-        pbvi50 = solve_pbvi(pomdp50; b0, n_beliefs=30, max_iter=35, rng=Xoshiro(5))
+        pbvi50 = solve_pbvi(pomdp50; b0, n_beliefs = 30, max_iter = 35, rng = Xoshiro(5))
         fib50 = solve_fib(pomdp50; b0)
         @test size(pbvi50.vectors, 2) == 50
-        @test pbvi50.lower_bound <= fib50.upper_bound + 1e-6
+        @test pbvi50.lower_bound <= fib50.upper_bound + 1.0e-6
         @test alpha_action(pbvi50, b0) in actions
     end
 
@@ -191,10 +209,10 @@ using AdaptiveManagement
             for (ai, h) in enumerate(h_rates), (xi, N) in enumerate(pops)
                 # Survival under additive vs compensatory mortality
                 surv = additive ? 0.78 * (1.0 - h) :
-                       0.78 * (h <= 0.14 ? 1.0 : 1.0 - (h - 0.14))
+                    0.78 * (h <= 0.14 ? 1.0 : 1.0 - (h - 0.14))
                 # Recruitment under strong vs weak density dependence
                 rec = strong_dd ? max(0.25, 1.35 * exp(-0.11 * N)) :
-                      max(0.25, 0.80 * exp(-0.03 * N))
+                    max(0.25, 0.8 * exp(-0.03 * N))
                 mean_next = clamp(N * (surv + 0.55 * rec * (1.0 - 0.5 * h)), 2.0, 14.0)
                 # Discretised Gaussian transition over population bins
                 σ = 1.0
@@ -204,38 +222,46 @@ using AdaptiveManagement
                 shoulder = min(1.0, N / 8.5)
                 R[ai, xi] = h * N * shoulder
             end
-            return EcologicalMDP(p_labels, packages, Ts, R; discount=0.92,
-                                 baseline=:closed)
+            return EcologicalMDP(
+                p_labels, packages, Ts, R; discount = 0.92,
+                baseline = :closed
+            )
         end
 
-        models = (; AS=build_mallard_mdp(true, true), AW=build_mallard_mdp(true, false),
-                  CS=build_mallard_mdp(false, true), CW=build_mallard_mdp(false, false))
+        models = (;
+            AS = build_mallard_mdp(true, true), AW = build_mallard_mdp(true, false),
+            CS = build_mallard_mdp(false, true), CW = build_mallard_mdp(false, false),
+        )
         am = AdaptiveModelPOMDP(models)
         @test n_states(am) == 24
         @test n_actions(am) == 4
 
         w0 = fill(0.25, 4)
         b0 = joint_belief(am, :N7, w0)
-        @test isapprox(belief_over_models(am, b0), w0; atol=1e-12)
-        @test isapprox(belief_over_physical_states(am, b0)[3], 1.0; atol=1e-12)
+        @test isapprox(belief_over_models(am, b0), w0; atol = 1.0e-12)
+        @test isapprox(belief_over_physical_states(am, b0)[3], 1.0; atol = 1.0e-12)
 
         ev = evpi_structural_uncertainty(am, :N7, w0)
         @test ev.evpi >= 0.0
-        @test ev.perfect_value >= ev.no_learning_value - 1e-12
+        @test ev.perfect_value >= ev.no_learning_value - 1.0e-12
 
         passive_pol = passive_adaptive_policy(am)
         @test passive_pol(b0, 1) in packages
-        active_pol = active_adaptive_policy(am; b0, solver=:pbvi, n_beliefs=48, max_iter=40,
-                                            rng=Xoshiro(7))
+        active_pol = active_adaptive_policy(
+            am; b0, solver = :pbvi, n_beliefs = 48, max_iter = 40,
+            rng = Xoshiro(7)
+        )
         @test alpha_action(active_pol, b0) in packages
 
         # Simulate ensemble under true model :CS -> mean posterior weight on :CS rises strongly
         cs_weights = Float64[]
         for rep in 1:12
-            sim = simulate_pomdp(am.pomdp, passive_pol, b0; horizon=25,
-                                 initial_state=:N7_CS, rng=Xoshiro(100 + rep))
+            sim = simulate_pomdp(
+                am.pomdp, passive_pol, b0; horizon = 25,
+                initial_state = :N7_CS, rng = Xoshiro(100 + rep)
+            )
             w_end = belief_over_models(am, sim.beliefs[end])
-            @test isapprox(sum(w_end), 1.0; atol=1e-9)
+            @test isapprox(sum(w_end), 1.0; atol = 1.0e-9)
             push!(cs_weights, w_end[3])
         end
         @test sum(cs_weights) / length(cs_weights) > w0[3]

@@ -27,9 +27,9 @@ module AdaptiveManagement
 
 using Distributions: Distributions
 import EcologicalInterfaces: with_parameters, apply_action, simulate, outcome,
-                             parameter_draws, draw_weights, AbstractUtility,
-                             FunctionUtility, AbstractEcologicalAction, NoIntervention,
-                             no_intervention
+    parameter_draws, draw_weights, AbstractUtility,
+    FunctionUtility, AbstractEcologicalAction, NoIntervention,
+    no_intervention
 using JuMP: JuMP
 using LinearAlgebra: Diagonal, I, SymTridiagonal, dot, eigen, mul!, norm, qr
 using Logging: Logging
@@ -39,48 +39,48 @@ using Tables: Tables
 
 # Exceptions
 export AdaptiveManagementError, MDPDomainError, POMDPDomainError, ConvergenceError,
-       MissingAdaptiveExtensionError
+    MissingAdaptiveExtensionError
 
 # Re-exported EcologicalInterfaces adapter verbs & traits
 export with_parameters, apply_action, simulate, outcome, parameter_draws, draw_weights,
-       AbstractUtility, FunctionUtility, AbstractEcologicalAction, NoIntervention,
-       no_intervention
+    AbstractUtility, FunctionUtility, AbstractEcologicalAction, NoIntervention,
+    no_intervention
 
 # Finite MDPs & Constrained MDPs
 export EcologicalMDP, MDPPolicy, FiniteHorizonMDPResult, ConstrainedMDP, CMDPProgram,
-       CMDPResult, n_states, n_actions, state_labels, action_labels, transition_matrix,
-       policy_action, policy_actions, policy_transition_matrix, bellman_backup,
-       value_iteration, policy_iteration, finite_horizon_mdp, evaluate_policy,
-       stationary_policy_distribution, expected_hitting_time, simulate_mdp, cmdp_program,
-       solve_cmdp
+    CMDPResult, n_states, n_actions, state_labels, action_labels, transition_matrix,
+    policy_action, policy_actions, policy_transition_matrix, bellman_backup,
+    value_iteration, policy_iteration, finite_horizon_mdp, evaluate_policy,
+    stationary_policy_distribution, expected_hitting_time, simulate_mdp, cmdp_program,
+    solve_cmdp
 
 # POMDPs, scalable solvers, adaptive value decomposition & dual-control multi-model AM
 export EcologicalPOMDP, AlphaVectorPolicy, AdaptiveValueDecomposition, AdaptiveModelPOMDP,
-       PassiveAdaptivePolicy, n_observations, observation_labels, observation_matrix,
-       belief_update, alpha_value, alpha_action, prune_alpha_vectors, solve_qmdp, solve_fib,
-       solve_pbvi, solve_perseus, solve_sarsop, simulate_pomdp,
-       adaptive_value_decomposition, joint_belief, belief_over_models,
-       belief_over_physical_states, passive_adaptive_policy, active_adaptive_policy,
-       evpi_structural_uncertainty
+    PassiveAdaptivePolicy, n_observations, observation_labels, observation_matrix,
+    belief_update, alpha_value, alpha_action, prune_alpha_vectors, solve_qmdp, solve_fib,
+    solve_pbvi, solve_perseus, solve_sarsop, simulate_pomdp,
+    adaptive_value_decomposition, joint_belief, belief_over_models,
+    belief_over_physical_states, passive_adaptive_policy, active_adaptive_policy,
+    evpi_structural_uncertainty
 
 # Continuous-state SDP & Reed (1979) analytical escapement
 export ContinuousSDP, ContinuousSDPResult, quadrature_rule, solve_continuous_sdp,
-       evaluate_continuous_policy, simulate_continuous_sdp, reed_optimal_escapement
+    evaluate_continuous_policy, simulate_continuous_sdp, reed_optimal_escapement
 
 # Ecological Model Predictive Control & Particle Belief Filter
 export ParticleBeliefFilter, ParticleState, init_particle_filter, update_particle_filter,
-       particle_mean, particle_quantile, EcologicalMPC, mpc_action, simulate_mpc
+    particle_mean, particle_quantile, EcologicalMPC, mpc_action, simulate_mpc
 
 # Harvest Control Rules & Closed-Loop Management Strategy Evaluation (MSE)
 export AbstractHCR, ConstantEscapementHCR, ConstantRateHCR, HockeyStickHCR,
-       ThresholdTriggerHCR, apply_hcr, OperatingModel, ObservationErrorModel,
-       ImplementationErrorModel, MPCProcedure, POMDPProcedure, MSEResult, MSEComparison,
-       ManagedOperatingModel, MSEReplicateTrajectory, run_mse, compare_procedures,
-       mean_biomass_trajectory, mean_catch_trajectory, biomass_quantiles
+    ThresholdTriggerHCR, apply_hcr, OperatingModel, ObservationErrorModel,
+    ImplementationErrorModel, MPCProcedure, POMDPProcedure, MSEResult, MSEComparison,
+    ManagedOperatingModel, MSEReplicateTrajectory, run_mse, compare_procedures,
+    mean_biomass_trajectory, mean_catch_trajectory, biomass_quantiles
 
 # Conservation Real Options & Optimal Stopping
 export OptimalStoppingProblem, OptimalStoppingResult, geometric_binomial_stopping,
-       solve_optimal_stopping, option_value_of_waiting
+    solve_optimal_stopping, option_value_of_waiting
 
 # Extension bridge stubs
 export to_decision_analysis, as_pomdps_mdp, as_pomdps_pomdp

@@ -25,8 +25,10 @@ struct ConstantEscapementHCR <: AbstractHCR
     escapement::Float64
     max_rate::Float64
     min_biomass::Float64
-    function ConstantEscapementHCR(escapement::Real; max_rate::Real=1.0,
-                                   min_biomass::Real=0.0)
+    function ConstantEscapementHCR(
+            escapement::Real; max_rate::Real = 1.0,
+            min_biomass::Real = 0.0
+        )
         (isfinite(escapement) && escapement >= 0.0) ||
             throw(ArgumentError("escapement must be nonnegative and finite, got $escapement"))
         (isfinite(max_rate) && 0.0 <= max_rate <= 1.0) ||
@@ -68,7 +70,7 @@ struct HockeyStickHCR <: AbstractHCR
     b_pa::Float64
     f_target::Float64
     f_min::Float64
-    function HockeyStickHCR(b_lim::Real, b_pa::Real, f_target::Real; f_min::Real=0.0)
+    function HockeyStickHCR(b_lim::Real, b_pa::Real, f_target::Real; f_min::Real = 0.0)
         (isfinite(b_lim) && isfinite(b_pa) && 0.0 <= b_lim < b_pa) ||
             throw(ArgumentError("must satisfy 0 <= b_lim < b_pa, got ($b_lim, $b_pa)"))
         (isfinite(f_min) && isfinite(f_target) && 0.0 <= f_min <= f_target <= 1.0) ||
@@ -93,8 +95,10 @@ struct ThresholdTriggerHCR <: AbstractHCR
     below_action::Float64
     above_action::Float64
     mode::Symbol
-    function ThresholdTriggerHCR(threshold::Real, below_action::Real, above_action::Real;
-                                 mode::Symbol=:harvest)
+    function ThresholdTriggerHCR(
+            threshold::Real, below_action::Real, above_action::Real;
+            mode::Symbol = :harvest
+        )
         (isfinite(threshold) && threshold >= 0.0) ||
             throw(ArgumentError("threshold must be nonnegative, got $threshold"))
         (isfinite(below_action) && below_action >= 0.0) ||
@@ -172,7 +176,7 @@ True biological and fishery operating model for closed-loop Management Strategy 
 - `biomass_fn(state) -> Float64`: extracts scalar stock biomass from `state` (defaults to
   identity for scalars and `sum` for vectors/arrays).
 """
-struct OperatingModel{F,I,P,B}
+struct OperatingModel{F, I, P, B}
     name::Symbol
     step::F
     initial_state::I
@@ -184,10 +188,12 @@ struct OperatingModel{F,I,P,B}
     biomass_fn::B
 end
 
-function OperatingModel(; name::Symbol=:operating_model, step, initial_state, params=(;),
-                        model_weights::Union{Nothing,AbstractVector{<:Real}}=nothing,
-                        b_msy::Real=1.0, b_lim::Real=0.2,
-                        collapse_threshold::Real=0.1 * Float64(b_msy), biomass_fn=nothing)
+function OperatingModel(;
+        name::Symbol = :operating_model, step, initial_state, params = (;),
+        model_weights::Union{Nothing, AbstractVector{<:Real}} = nothing,
+        b_msy::Real = 1.0, b_lim::Real = 0.2,
+        collapse_threshold::Real = 0.1 * Float64(b_msy), biomass_fn = nothing
+    )
     (isfinite(b_msy) && b_msy > 0.0) ||
         throw(ArgumentError("b_msy must be positive and finite, got $b_msy"))
     (isfinite(b_lim) && b_lim >= 0.0) ||
@@ -206,8 +212,10 @@ function OperatingModel(; name::Symbol=:operating_model, step, initial_state, pa
         Float64.(model_weights) ./ sum(Float64, model_weights)
     end
     bf = biomass_fn === nothing ? _default_biomass : biomass_fn
-    return OperatingModel(name, step, initial_state, params, w, Float64(b_msy),
-                          Float64(b_lim), Float64(collapse_threshold), bf)
+    return OperatingModel(
+        name, step, initial_state, params, w, Float64(b_msy),
+        Float64(b_lim), Float64(collapse_threshold), bf
+    )
 end
 
 struct _LognormalObs
@@ -244,7 +252,7 @@ function ObservationErrorModel(observe::F) where {F}
     return ObservationErrorModel{F}(observe, NaN, NaN)
 end
 
-function ObservationErrorModel(; cv::Real=0.2, bias::Real=1.0, min_obs::Real=1e-6)
+function ObservationErrorModel(; cv::Real = 0.2, bias::Real = 1.0, min_obs::Real = 1.0e-6)
     (isfinite(cv) && cv >= 0.0) || throw(ArgumentError("cv must be nonnegative, got $cv"))
     (isfinite(bias) && bias > 0.0) ||
         throw(ArgumentError("bias must be positive, got $bias"))
@@ -260,8 +268,10 @@ struct _LognormalImpl
     bias::Float64
     max_fraction::Float64
 end
-function (im::_LognormalImpl)(target_catch::Float64, true_biomass::Float64,
-                              rng::AbstractRNG)
+function (im::_LognormalImpl)(
+        target_catch::Float64, true_biomass::Float64,
+        rng::AbstractRNG
+    )
     tc = max(0.0, target_catch)
     tb = max(0.0, true_biomass)
     raw = if im.sigma <= 0.0
@@ -294,7 +304,7 @@ function ImplementationErrorModel(implement::F) where {F}
     return ImplementationErrorModel{F}(implement, NaN, NaN, 1.0)
 end
 
-function ImplementationErrorModel(; cv::Real=0.1, bias::Real=1.0, max_fraction::Real=0.95)
+function ImplementationErrorModel(; cv::Real = 0.1, bias::Real = 1.0, max_fraction::Real = 0.95)
     (isfinite(cv) && cv >= 0.0) || throw(ArgumentError("cv must be nonnegative, got $cv"))
     (isfinite(bias) && bias > 0.0) ||
         throw(ArgumentError("bias must be positive, got $bias"))
@@ -317,7 +327,7 @@ By default, `mpc_action`'s control `u` is interpreted directly as target catch (
 `action_to_catch(u, obs_or_est) -> catch`, e.g. `(F, B) -> F * B` when MPC optimises
 exploitation rate `F`).
 """
-struct MPCProcedure{M<:EcologicalMPC,PF,PS,AC}
+struct MPCProcedure{M <: EcologicalMPC, PF, PS, AC}
     mpc::M
     filter::PF
     prior_sampler::PS
@@ -326,14 +336,18 @@ struct MPCProcedure{M<:EcologicalMPC,PF,PS,AC}
     action_to_catch::AC
 end
 
-function MPCProcedure(mpc::EcologicalMPC;
-                      filter::Union{Nothing,ParticleBeliefFilter}=nothing,
-                      prior_sampler=nothing, state_summary::Symbol=:mean,
-                      quantile_level::Real=0.25, action_to_catch=nothing)
+function MPCProcedure(
+        mpc::EcologicalMPC;
+        filter::Union{Nothing, ParticleBeliefFilter} = nothing,
+        prior_sampler = nothing, state_summary::Symbol = :mean,
+        quantile_level::Real = 0.25, action_to_catch = nothing
+    )
     state_summary in (:mean, :quantile) ||
         throw(ArgumentError("state_summary must be :mean or :quantile"))
-    return MPCProcedure(mpc, filter, prior_sampler, state_summary, Float64(quantile_level),
-                        action_to_catch)
+    return MPCProcedure(
+        mpc, filter, prior_sampler, state_summary, Float64(quantile_level),
+        action_to_catch
+    )
 end
 
 """
@@ -347,7 +361,7 @@ Management procedure wrapper coupling a discrete [`EcologicalPOMDP`](@ref) and
 - `action_to_catch(action_symbol, obs) -> Float64`: maps chosen POMDP action label to target
   catch.
 """
-struct POMDPProcedure{P<:EcologicalPOMDP,Pol<:AlphaVectorPolicy,OD,AC}
+struct POMDPProcedure{P <: EcologicalPOMDP, Pol <: AlphaVectorPolicy, OD, AC}
     pomdp::P
     policy::Pol
     b0::Vector{Float64}
@@ -355,8 +369,10 @@ struct POMDPProcedure{P<:EcologicalPOMDP,Pol<:AlphaVectorPolicy,OD,AC}
     action_to_catch::AC
 end
 
-function POMDPProcedure(pomdp::EcologicalPOMDP, policy::AlphaVectorPolicy,
-                        b0::AbstractVector{<:Real}, obs_discretizer, action_to_catch)
+function POMDPProcedure(
+        pomdp::EcologicalPOMDP, policy::AlphaVectorPolicy,
+        b0::AbstractVector{<:Real}, obs_discretizer, action_to_catch
+    )
     _check_probability_vector(b0, n_states(pomdp), "b0", POMDPDomainError)
     return POMDPProcedure(pomdp, policy, Float64.(b0), obs_discretizer, action_to_catch)
 end
@@ -414,7 +430,7 @@ Return the length-`(r.horizon + 1)` mean true biomass trajectory across all MSE 
 for time steps `t = 0, 1, …, r.horizon` (averaging `r.biomass` across replicates, `dims = 1`).
 """
 function mean_biomass_trajectory(r::MSEResult)
-    return vec(mean(r.biomass; dims=1))
+    return vec(mean(r.biomass; dims = 1))
 end
 
 """
@@ -424,7 +440,7 @@ Return the length-`r.horizon` mean realised catch trajectory across all MSE repl
 periods `t = 1, …, r.horizon` (averaging `r.catches` across replicates, `dims = 1`).
 """
 function mean_catch_trajectory(r::MSEResult)
-    return vec(mean(r.catches; dims=1))
+    return vec(mean(r.catches; dims = 1))
 end
 
 """
@@ -472,17 +488,17 @@ struct MSEComparison
 end
 
 struct _MPState
-    pstate::Union{Nothing,ParticleState}
-    belief::Union{Nothing,Vector{Float64}}
-    u_prev::Union{Nothing,Float64}
-    last_action::Union{Nothing,Symbol}
+    pstate::Union{Nothing, ParticleState}
+    belief::Union{Nothing, Vector{Float64}}
+    u_prev::Union{Nothing, Float64}
+    last_action::Union{Nothing, Symbol}
 end
 
 function _init_mp_state(proc, first_obs::Float64, rng::AbstractRNG)
     if proc isa MPCProcedure && proc.filter !== nothing
         sampler = proc.prior_sampler === nothing ?
-                  (r -> Float64[max(1e-6, first_obs * exp(0.15 * randn(r)))]) :
-                  proc.prior_sampler
+            (r -> Float64[max(1.0e-6, first_obs * exp(0.15 * randn(r)))]) :
+            proc.prior_sampler
         ps = init_particle_filter(proc.filter, sampler; rng)
         return _MPState(ps, nothing, nothing, nothing)
     elseif proc isa POMDPProcedure
@@ -491,19 +507,25 @@ function _init_mp_state(proc, first_obs::Float64, rng::AbstractRNG)
     return _MPState(nothing, nothing, nothing, nothing)
 end
 
-function _step_procedure(proc::AbstractHCR, obs::Float64, ::Int, st::_MPState,
-                         ::AbstractRNG)
+function _step_procedure(
+        proc::AbstractHCR, obs::Float64, ::Int, st::_MPState,
+        ::AbstractRNG
+    )
     return apply_hcr(proc, obs), st
 end
 
-function _step_procedure(proc::EcologicalMPC, obs::Float64, ::Int, st::_MPState,
-                         ::AbstractRNG)
-    res = mpc_action(proc, obs; u_prev=st.u_prev)
+function _step_procedure(
+        proc::EcologicalMPC, obs::Float64, ::Int, st::_MPState,
+        ::AbstractRNG
+    )
+    res = mpc_action(proc, obs; u_prev = st.u_prev)
     return max(0.0, res.action), _MPState(nothing, nothing, res.action, nothing)
 end
 
-function _step_procedure(proc::MPCProcedure, obs::Float64, t::Int, st::_MPState,
-                         rng::AbstractRNG)
+function _step_procedure(
+        proc::MPCProcedure, obs::Float64, t::Int, st::_MPState,
+        rng::AbstractRNG
+    )
     ps = st.pstate
     if proc.filter !== nothing
         if t > 1 && ps !== nothing && st.u_prev !== nothing
@@ -511,16 +533,20 @@ function _step_procedure(proc::MPCProcedure, obs::Float64, t::Int, st::_MPState,
         end
     end
     x_in = ps === nothing ? obs : ps
-    res = mpc_action(proc.mpc, x_in; u_prev=st.u_prev, state_summary=proc.state_summary,
-                     quantile_level=proc.quantile_level)
+    res = mpc_action(
+        proc.mpc, x_in; u_prev = st.u_prev, state_summary = proc.state_summary,
+        quantile_level = proc.quantile_level
+    )
     est = ps === nothing ? obs : particle_mean(ps)[1]
     catch_target = proc.action_to_catch === nothing ? max(0.0, res.action) :
-                   max(0.0, Float64(proc.action_to_catch(res.action, est)))
+        max(0.0, Float64(proc.action_to_catch(res.action, est)))
     return catch_target, _MPState(ps, nothing, res.action, nothing)
 end
 
-function _step_procedure(proc::POMDPProcedure, obs::Float64, t::Int, st::_MPState,
-                         ::AbstractRNG)
+function _step_procedure(
+        proc::POMDPProcedure, obs::Float64, t::Int, st::_MPState,
+        ::AbstractRNG
+    )
     b = st.belief::Vector{Float64}
     if t > 1 && st.last_action !== nothing
         disc_o = proc.obs_discretizer(obs)
@@ -532,8 +558,10 @@ function _step_procedure(proc::POMDPProcedure, obs::Float64, t::Int, st::_MPStat
     return c, _MPState(nothing, b, nothing, act)
 end
 
-function _step_procedure(proc::Function, obs::Float64, t::Int, st::_MPState,
-                         rng::AbstractRNG)
+function _step_procedure(
+        proc::Function, obs::Float64, t::Int, st::_MPState,
+        rng::AbstractRNG
+    )
     c = Float64(proc(obs, t, rng))
     return max(0.0, c), st
 end
@@ -549,10 +577,12 @@ function _default_proc_name(proc)
     return :CustomProcedure
 end
 
-function _run_single_mse_replicate(om::OperatingModel, procedure,
-                                   obs_model::ObservationErrorModel,
-                                   impl_model::ImplementationErrorModel, horizon::Int,
-                                   rep_seed::UInt64)
+function _run_single_mse_replicate(
+        om::OperatingModel, procedure,
+        obs_model::ObservationErrorModel,
+        impl_model::ImplementationErrorModel, horizon::Int,
+        rep_seed::UInt64
+    )
     # Split independent RNG streams so OM process noise, obs noise, impl noise, and MP
     # stay CRN-aligned across procedures!
     rng_model = Xoshiro(rep_seed)
@@ -561,10 +591,10 @@ function _run_single_mse_replicate(om::OperatingModel, procedure,
     rng_mp = Xoshiro(rep_seed ⊻ 0x94d049bb133111eb)
 
     model_idx = om.params isa AbstractVector ?
-                _sample_categorical(om.model_weights, rng_model) : 1
+        _sample_categorical(om.model_weights, rng_model) : 1
     p = om.params isa AbstractVector ? om.params[model_idx] : om.params
     state = om.initial_state isa Function ? om.initial_state(rng_model) :
-            deepcopy(om.initial_state)
+        deepcopy(om.initial_state)
 
     B_traj = Vector{Float64}(undef, horizon + 1)
     C_traj = Vector{Float64}(undef, horizon)
@@ -590,7 +620,7 @@ function _compute_aav(catches::AbstractVector{Float64})
     H = length(catches)
     H <= 1 && return 0.0
     m = mean(catches)
-    m <= 1e-12 && return 0.0
+    m <= 1.0e-12 && return 0.0
     num = 0.0
     @inbounds for t in 2:H
         num += abs(catches[t] - catches[t - 1])
@@ -612,11 +642,13 @@ Execute closed-loop Management Strategy Evaluation coupling `om` → `obs_model`
 `procedure` may be any [`AbstractHCR`](@ref), an [`EcologicalMPC`](@ref), an
 [`MPCProcedure`](@ref), a [`POMDPProcedure`](@ref), or a callable `(obs, t, rng) -> catch`.
 """
-function run_mse(om::OperatingModel, procedure;
-                 obs_model::ObservationErrorModel=ObservationErrorModel(; cv=0.0),
-                 impl_model::ImplementationErrorModel=ImplementationErrorModel(; cv=0.0),
-                 horizon::Integer=30, n_replicates::Integer=100,
-                 procedure_name::Union{Nothing,Symbol}=nothing, seed::Integer=1)
+function run_mse(
+        om::OperatingModel, procedure;
+        obs_model::ObservationErrorModel = ObservationErrorModel(; cv = 0.0),
+        impl_model::ImplementationErrorModel = ImplementationErrorModel(; cv = 0.0),
+        horizon::Integer = 30, n_replicates::Integer = 100,
+        procedure_name::Union{Nothing, Symbol} = nothing, seed::Integer = 1
+    )
     horizon >= 1 || throw(ArgumentError("horizon must be at least 1, got $horizon"))
     n_replicates >= 1 ||
         throw(ArgumentError("n_replicates must be at least 1, got $n_replicates"))
@@ -636,9 +668,11 @@ function run_mse(om::OperatingModel, procedure;
     base_seed = UInt64(mod(seed, typemax(Int64)))
     for r in 1:R
         rep_seed = hash((base_seed, UInt64(r)))
-        bt, ct, ot, midx = _run_single_mse_replicate(om, procedure, obs_model, impl_model,
-                                                     H,
-                                                     rep_seed)
+        bt, ct, ot, midx = _run_single_mse_replicate(
+            om, procedure, obs_model, impl_model,
+            H,
+            rep_seed
+        )
         B[r, :] = bt
         C[r, :] = ct
         O[r, :] = ot
@@ -655,10 +689,12 @@ function run_mse(om::OperatingModel, procedure;
     yse = R > 1 ? std(rep_yields) / sqrt(R) : 0.0
     tb = mean(rep_term)
     tbse = R > 1 ? std(rep_term) / sqrt(R) : 0.0
-    return MSEResult(pname, om.name, H, R, B, C, O, my, yse, mean(rep_aavs),
-                     mean(rep_above),
-                     mean(rep_below), mean(rep_coll), tb, tbse, rep_yields, rep_aavs,
-                     rep_above, rep_below, rep_coll, rep_term, rep_midx)
+    return MSEResult(
+        pname, om.name, H, R, B, C, O, my, yse, mean(rep_aavs),
+        mean(rep_above),
+        mean(rep_below), mean(rep_coll), tb, tbse, rep_yields, rep_aavs,
+        rep_above, rep_below, rep_coll, rep_term, rep_midx
+    )
 end
 
 """
@@ -670,21 +706,35 @@ Numbers replicate seeds (`kwargs...` forwarded to [`run_mse`](@ref)).
 `procedures` may be a vector of `name => procedure` pairs, a `NamedTuple`, an `AbstractDict`,
 or a vector of procedures.
 """
-function compare_procedures(om::OperatingModel, procedures; horizon::Integer=30,
-                            n_replicates::Integer=100, kwargs...)
+function compare_procedures(
+        om::OperatingModel, procedures; horizon::Integer = 30,
+        n_replicates::Integer = 100, kwargs...
+    )
     items = if procedures isa NamedTuple || procedures isa AbstractDict ||
-               (procedures isa AbstractVector && !isempty(procedures) &&
-                first(procedures) isa Pair)
-        Pair{Symbol,Any}[Symbol(k) => v for (k, v) in _named_pairs(procedures)]
+            (
+            procedures isa AbstractVector && !isempty(procedures) &&
+                first(procedures) isa Pair
+        )
+        Pair{Symbol, Any}[Symbol(k) => v for (k, v) in _named_pairs(procedures)]
     elseif procedures isa AbstractVector
-        Pair{Symbol,Any}[Symbol(_default_proc_name(p), :_, i) => p
-                         for (i, p) in enumerate(procedures)]
+        Pair{Symbol, Any}[
+            Symbol(_default_proc_name(p), :_, i) => p
+                for (i, p) in enumerate(procedures)
+        ]
     else
-        throw(ArgumentError("procedures must be a collection of name => procedure pairs, " *
-                            "NamedTuple, or vector"))
+        throw(
+            ArgumentError(
+                "procedures must be a collection of name => procedure pairs, " *
+                    "NamedTuple, or vector"
+            )
+        )
     end
     isempty(items) && throw(ArgumentError("procedures must not be empty"))
-    results = MSEResult[run_mse(om, proc; horizon, n_replicates, procedure_name=name,
-                                kwargs...) for (name, proc) in items]
+    results = MSEResult[
+        run_mse(
+            om, proc; horizon, n_replicates, procedure_name = name,
+            kwargs...
+        ) for (name, proc) in items
+    ]
     return MSEComparison(om.name, Int(horizon), Int(n_replicates), results)
 end

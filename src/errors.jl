@@ -62,8 +62,10 @@ struct ConvergenceError <: AdaptiveManagementError
 end
 
 function Base.showerror(io::IO, e::ConvergenceError)
-    return print(io, "ConvergenceError (", e.algorithm, "): ", e.msg, " (iterations=",
-                 e.iterations, ", residual=", e.residual, ", tol=", e.tol, ")")
+    return print(
+        io, "ConvergenceError (", e.algorithm, "): ", e.msg, " (iterations=",
+        e.iterations, ", residual=", e.residual, ", tol=", e.tol, ")"
+    )
 end
 
 """
@@ -78,6 +80,8 @@ struct MissingAdaptiveExtensionError <: AdaptiveManagementError
 end
 
 function Base.showerror(io::IO, e::MissingAdaptiveExtensionError)
-    return print(io, "MissingAdaptiveExtensionError: ", e.method, " requires ", e.package,
-                 "; load it with `using ", e.package, "` first")
+    return print(
+        io, "MissingAdaptiveExtensionError: ", e.method, " requires ", e.package,
+        "; load it with `using ", e.package, "` first"
+    )
 end

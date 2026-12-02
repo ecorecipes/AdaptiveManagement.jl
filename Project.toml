@@ -42,6 +42,7 @@ Distributions = "0.25"
 EcologicalInterfaces = "0.1"
 FiniteKernels = "0.1"
 HiGHS = "1"
+JET = "0.11, 0.12, 0.13"
 JSON = "0.21, 1"
 JuMP = "1.32"
 LinearAlgebra = "1"
@@ -63,6 +64,7 @@ DecisionAnalysis = "6a9d793e-d09c-4461-8cb4-55c12d181024"
 DiscreteValueIteration = "4b033969-44f6-5439-a48b-c11fa3648068"
 FiniteKernels = "2ee73795-50db-4096-9573-22982ed4949b"
 HiGHS = "87dc4568-4c63-4d18-b0c0-bb2238e4078b"
+JET = "c3a54625-cd67-489e-a8e7-0a5a0ff4e31b"
 JSON = "682c06a0-de6a-54ab-a142-c8b1cf79cde6"
 NativeSARSOP = "a07c76ea-660d-4c9a-8028-2e6dbd212cb8"
 POMDPTools = "7588e00f-9cae-40de-98dc-e0c70c48cdd7"
@@ -72,4 +74,4 @@ SciMLBase = "0bca4576-84f4-4d90-8ffe-ffa030f20462"
 Test = "8dfed614-e22c-5e08-85e1-65c5234f0b40"
 
 [targets]
-test = ["Aqua", "DecisionAnalysis", "DiscreteValueIteration", "FiniteKernels", "HiGHS", "JSON", "NativeSARSOP", "POMDPTools", "POMDPs", "ResilienceCore", "SciMLBase", "Test"]
+test = ["Aqua", "DecisionAnalysis", "DiscreteValueIteration", "FiniteKernels", "HiGHS", "JET", "JSON", "NativeSARSOP", "POMDPTools", "POMDPs", "ResilienceCore", "SciMLBase", "Test"]

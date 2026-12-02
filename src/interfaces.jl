@@ -12,8 +12,10 @@ Immutable pairing of an [`OperatingModel`](@ref) with a management procedure pro
 [`apply_action`](@ref), ready for single-replicate execution via [`simulate`](@ref) and
 metric extraction via [`outcome`](@ref).
 """
-struct ManagedOperatingModel{OM<:OperatingModel,P,O<:ObservationErrorModel,
-                             I<:ImplementationErrorModel}
+struct ManagedOperatingModel{
+        OM <: OperatingModel, P, O <: ObservationErrorModel,
+        I <: ImplementationErrorModel,
+    }
     om::OM
     procedure::P
     obs_model::O
@@ -65,60 +67,76 @@ function with_parameters(om::OperatingModel, θ)
     new_params = _update_om_params(om.params, nt)
     n_models = new_params isa AbstractVector ? length(new_params) : 1
     weights = n_models == length(om.model_weights) ? copy(om.model_weights) :
-              fill(1.0 / n_models, n_models)
-    return OperatingModel(om.name, om.step, om.initial_state, new_params, weights,
-                          om.b_msy, om.b_lim, om.collapse_threshold, om.biomass_fn)
+        fill(1.0 / n_models, n_models)
+    return OperatingModel(
+        om.name, om.step, om.initial_state, new_params, weights,
+        om.b_msy, om.b_lim, om.collapse_threshold, om.biomass_fn
+    )
 end
 
 function with_parameters(mom::ManagedOperatingModel, θ)
-    return ManagedOperatingModel(with_parameters(mom.om, θ), mom.procedure, mom.obs_model,
-                                 mom.impl_model, mom.horizon)
+    return ManagedOperatingModel(
+        with_parameters(mom.om, θ), mom.procedure, mom.obs_model,
+        mom.impl_model, mom.horizon
+    )
 end
 
 function apply_action(om::OperatingModel, ::NoIntervention)
-    return ManagedOperatingModel(om, ConstantRateHCR(0.0), ObservationErrorModel(; cv=0.0),
-                                 ImplementationErrorModel(; cv=0.0), 30)
+    return ManagedOperatingModel(
+        om, ConstantRateHCR(0.0), ObservationErrorModel(; cv = 0.0),
+        ImplementationErrorModel(; cv = 0.0), 30
+    )
 end
 
 function apply_action(om::OperatingModel, action)
     if action isa NamedTuple
         proc = get(action, :procedure, ConstantRateHCR(0.0))
-        obs = get(action, :obs_model, ObservationErrorModel(; cv=0.0))
-        impl = get(action, :impl_model, ImplementationErrorModel(; cv=0.0))
+        obs = get(action, :obs_model, ObservationErrorModel(; cv = 0.0))
+        impl = get(action, :impl_model, ImplementationErrorModel(; cv = 0.0))
         h = Int(get(action, :horizon, 30))
         return ManagedOperatingModel(om, proc, obs, impl, h)
     end
-    return ManagedOperatingModel(om, action, ObservationErrorModel(; cv=0.0),
-                                 ImplementationErrorModel(; cv=0.0), 30)
+    return ManagedOperatingModel(
+        om, action, ObservationErrorModel(; cv = 0.0),
+        ImplementationErrorModel(; cv = 0.0), 30
+    )
 end
 
 function apply_action(mom::ManagedOperatingModel, ::NoIntervention)
-    return ManagedOperatingModel(mom.om, ConstantRateHCR(0.0), mom.obs_model,
-                                 mom.impl_model, mom.horizon)
+    return ManagedOperatingModel(
+        mom.om, ConstantRateHCR(0.0), mom.obs_model,
+        mom.impl_model, mom.horizon
+    )
 end
 
 function apply_action(mom::ManagedOperatingModel, action)
     return ManagedOperatingModel(mom.om, action, mom.obs_model, mom.impl_model, mom.horizon)
 end
 
-function simulate(mom::ManagedOperatingModel; rng::AbstractRNG=Xoshiro(1))
+function simulate(mom::ManagedOperatingModel; rng::AbstractRNG = Xoshiro(1))
     rep_seed = rand(rng, UInt64)
-    bt, ct, ot, midx = _run_single_mse_replicate(mom.om, mom.procedure, mom.obs_model,
-                                                 mom.impl_model, mom.horizon, rep_seed)
-    return MSEReplicateTrajectory(mom.om.name, _default_proc_name(mom.procedure), bt, ct,
-                                  ot, midx, mom.om.b_msy, mom.om.b_lim,
-                                  mom.om.collapse_threshold)
+    bt, ct, ot, midx = _run_single_mse_replicate(
+        mom.om, mom.procedure, mom.obs_model,
+        mom.impl_model, mom.horizon, rep_seed
+    )
+    return MSEReplicateTrajectory(
+        mom.om.name, _default_proc_name(mom.procedure), bt, ct,
+        ot, midx, mom.om.b_msy, mom.om.b_lim,
+        mom.om.collapse_threshold
+    )
 end
 
 function outcome(traj::MSEReplicateTrajectory)
     b_post = view(traj.biomass, 2:length(traj.biomass))
     collapsed = any(b -> b < traj.collapse_threshold, b_post)
-    return (; mean_yield=mean(traj.catches), total_yield=sum(traj.catches),
-            terminal_biomass=traj.biomass[end], min_biomass=minimum(b_post),
-            p_above_bmsy=mean(b -> b >= traj.b_msy, b_post),
-            p_below_blim=mean(b -> b < traj.b_lim, b_post),
-            collapsed=collapsed ? 1.0 : 0.0, survived=collapsed ? 0.0 : 1.0,
-            aav=_compute_aav(traj.catches))
+    return (;
+        mean_yield = mean(traj.catches), total_yield = sum(traj.catches),
+        terminal_biomass = traj.biomass[end], min_biomass = minimum(b_post),
+        p_above_bmsy = mean(b -> b >= traj.b_msy, b_post),
+        p_below_blim = mean(b -> b < traj.b_lim, b_post),
+        collapsed = collapsed ? 1.0 : 0.0, survived = collapsed ? 0.0 : 1.0,
+        aav = _compute_aav(traj.catches),
+    )
 end
 
 outcome(::ManagedOperatingModel, traj::MSEReplicateTrajectory) = outcome(traj)
@@ -142,11 +160,11 @@ end
 function parameter_draws(om::OperatingModel)
     if om.params isa AbstractVector
         first(om.params) isa NamedTuple && return _draws_from_nt_vec(om.params)
-        return (; model_index=collect(1:length(om.params)))
+        return (; model_index = collect(1:length(om.params)))
     elseif om.params isa NamedTuple
         return _draws_from_nt(om.params)
     end
-    return (; model_index=[1])
+    return (; model_index = [1])
 end
 
 draw_weights(om::OperatingModel) = copy(om.model_weights)
@@ -184,9 +202,11 @@ Implemented by the `AdaptiveManagementPOMDPsExt` weak-dependency extension when 
 `POMDPs` and `POMDPTools` are loaded; throws [`MissingAdaptiveExtensionError`](@ref)
 otherwise.
 """
-function as_pomdps_mdp(mdp::EcologicalMDP;
-                       initial_distribution::Union{Nothing,AbstractVector{<:Real}}=nothing,
-                       terminal_states=Symbol[])
+function as_pomdps_mdp(
+        mdp::EcologicalMDP;
+        initial_distribution::Union{Nothing, AbstractVector{<:Real}} = nothing,
+        terminal_states = Symbol[]
+    )
     ext = Base.get_extension(AdaptiveManagement, :AdaptiveManagementPOMDPsExt)
     ext === nothing && throw(MissingAdaptiveExtensionError(:as_pomdps_mdp, :POMDPs))
     return ext._as_pomdps_mdp(mdp; initial_distribution, terminal_states)
@@ -208,17 +228,21 @@ Implemented by the `AdaptiveManagementPOMDPsExt` weak-dependency extension when 
 `POMDPs` and `POMDPTools` are loaded; throws [`MissingAdaptiveExtensionError`](@ref)
 otherwise.
 """
-function as_pomdps_pomdp(pomdp::EcologicalPOMDP;
-                         initial_belief::Union{Nothing,AbstractVector{<:Real}}=nothing,
-                         terminal_states=Symbol[])
+function as_pomdps_pomdp(
+        pomdp::EcologicalPOMDP;
+        initial_belief::Union{Nothing, AbstractVector{<:Real}} = nothing,
+        terminal_states = Symbol[]
+    )
     ext = Base.get_extension(AdaptiveManagement, :AdaptiveManagementPOMDPsExt)
     ext === nothing && throw(MissingAdaptiveExtensionError(:as_pomdps_pomdp, :POMDPs))
     return ext._as_pomdps_pomdp(pomdp; initial_belief, terminal_states)
 end
 
-function as_pomdps_pomdp(am::AdaptiveModelPOMDP;
-                         initial_belief::Union{Nothing,AbstractVector{<:Real}}=nothing,
-                         terminal_states=Symbol[])
+function as_pomdps_pomdp(
+        am::AdaptiveModelPOMDP;
+        initial_belief::Union{Nothing, AbstractVector{<:Real}} = nothing,
+        terminal_states = Symbol[]
+    )
     return as_pomdps_pomdp(am.pomdp; initial_belief, terminal_states)
 end
 
@@ -229,64 +253,92 @@ end
 Tables.istable(::Type{<:MDPPolicy}) = true
 Tables.rowaccess(::Type{<:MDPPolicy}) = true
 function Tables.rows(pol::MDPPolicy)
-    return [(; state=pol.states[s], action=pol.actions[pol.policy[s]], value=pol.values[s])
-            for s in eachindex(pol.states)]
+    return [
+        (; state = pol.states[s], action = pol.actions[pol.policy[s]], value = pol.values[s])
+            for s in eachindex(pol.states)
+    ]
 end
 
 Tables.istable(::Type{MSEResult}) = true
 Tables.rowaccess(::Type{MSEResult}) = true
 function Tables.rows(r::MSEResult)
-    return [(; replicate=i, procedure=r.procedure_name,
-             model_index=r.replicate_model_index[i],
-             mean_yield=r.replicate_yields[i], aav=r.replicate_aavs[i],
-             p_above_bmsy=r.replicate_p_above_bmsy[i],
-             p_below_blim=r.replicate_p_below_blim[i],
-             collapsed=r.replicate_collapsed[i],
-             terminal_biomass=r.replicate_terminal_biomass[i])
-            for i in 1:(r.n_replicates)]
+    return [
+        (;
+            replicate = i, procedure = r.procedure_name,
+            model_index = r.replicate_model_index[i],
+            mean_yield = r.replicate_yields[i], aav = r.replicate_aavs[i],
+            p_above_bmsy = r.replicate_p_above_bmsy[i],
+            p_below_blim = r.replicate_p_below_blim[i],
+            collapsed = r.replicate_collapsed[i],
+            terminal_biomass = r.replicate_terminal_biomass[i],
+        )
+            for i in 1:(r.n_replicates)
+    ]
 end
 
 Tables.istable(::Type{MSEComparison}) = true
 Tables.rowaccess(::Type{MSEComparison}) = true
 function Tables.rows(comp::MSEComparison)
-    return [(; procedure=r.procedure_name, mean_yield=r.mean_yield, yield_se=r.yield_se,
-             aav=r.aav, p_above_bmsy=r.p_above_bmsy, p_below_blim=r.p_below_blim,
-             collapse_probability=r.collapse_probability,
-             terminal_biomass=r.terminal_biomass,
-             terminal_biomass_se=r.terminal_biomass_se) for r in comp.results]
+    return [
+        (;
+            procedure = r.procedure_name, mean_yield = r.mean_yield, yield_se = r.yield_se,
+            aav = r.aav, p_above_bmsy = r.p_above_bmsy, p_below_blim = r.p_below_blim,
+            collapse_probability = r.collapse_probability,
+            terminal_biomass = r.terminal_biomass,
+            terminal_biomass_se = r.terminal_biomass_se,
+        ) for r in comp.results
+    ]
 end
 
 Tables.istable(::Type{AdaptiveValueDecomposition}) = true
 Tables.rowaccess(::Type{AdaptiveValueDecomposition}) = true
 function Tables.rows(d::AdaptiveValueDecomposition)
-    out = NamedTuple{(:strategy, :value, :gain_over_fixed),Tuple{Symbol,Float64,Float64}}[(;
-                                                                                           strategy=:fixed_plan,
-                                                                                           value=d.fixed_plan,
-                                                                                           gain_over_fixed=0.0),
-                                                                                          (;
-                                                                                           strategy=:passive,
-                                                                                           value=d.passive,
-                                                                                           gain_over_fixed=d.passive -
-                                                                                                           d.fixed_plan),
-                                                                                          (;
-                                                                                           strategy=:active,
-                                                                                           value=d.active,
-                                                                                           gain_over_fixed=d.active -
-                                                                                                           d.fixed_plan),
-                                                                                          (;
-                                                                                           strategy=:active_upper,
-                                                                                           value=d.active_upper,
-                                                                                           gain_over_fixed=d.active_upper -
-                                                                                                           d.fixed_plan)]
-    d.fib_upper === nothing || push!(out,
-                                     (; strategy=:fib_upper, value=d.fib_upper,
-                                      gain_over_fixed=d.fib_upper - d.fixed_plan))
-    d.qmdp_upper === nothing || push!(out,
-                                      (; strategy=:qmdp_upper, value=d.qmdp_upper,
-                                       gain_over_fixed=d.qmdp_upper - d.fixed_plan))
-    push!(out,
-          (; strategy=:perfect, value=d.perfect,
-           gain_over_fixed=d.perfect - d.fixed_plan))
+    out = NamedTuple{(:strategy, :value, :gain_over_fixed), Tuple{Symbol, Float64, Float64}}[
+        (;
+            strategy = :fixed_plan,
+            value = d.fixed_plan,
+            gain_over_fixed = 0.0,
+        ),
+        (;
+            strategy = :passive,
+            value = d.passive,
+            gain_over_fixed = d.passive -
+                d.fixed_plan,
+        ),
+        (;
+            strategy = :active,
+            value = d.active,
+            gain_over_fixed = d.active -
+                d.fixed_plan,
+        ),
+        (;
+            strategy = :active_upper,
+            value = d.active_upper,
+            gain_over_fixed = d.active_upper -
+                d.fixed_plan,
+        ),
+    ]
+    d.fib_upper === nothing || push!(
+        out,
+        (;
+            strategy = :fib_upper, value = d.fib_upper,
+            gain_over_fixed = d.fib_upper - d.fixed_plan,
+        )
+    )
+    d.qmdp_upper === nothing || push!(
+        out,
+        (;
+            strategy = :qmdp_upper, value = d.qmdp_upper,
+            gain_over_fixed = d.qmdp_upper - d.fixed_plan,
+        )
+    )
+    push!(
+        out,
+        (;
+            strategy = :perfect, value = d.perfect,
+            gain_over_fixed = d.perfect - d.fixed_plan,
+        )
+    )
     return out
 end
 
@@ -298,35 +350,53 @@ _fmt_cell(x::Bool) = x ? "yes" : "-"
 _fmt_cell(x::Integer) = string(x)
 function _fmt_cell(x::AbstractFloat)
     isfinite(x) || return string(x)
-    return string(round(x; sigdigits=5))
+    return string(round(x; sigdigits = 5))
 end
 function _fmt_cell(x::Rational)
     isone(denominator(x)) && return string(numerator(x))
-    return string(round(Float64(x); sigdigits=5))
+    return string(round(Float64(x); sigdigits = 5))
 end
 _fmt_cell(x::Symbol) = String(x)
 _fmt_cell(::Nothing) = "-"
 _fmt_cell(x) = string(x)
 
-function _print_plain_table(io::IO, title::AbstractString, header::Vector{String},
-                            rows::Vector{Vector{String}})
+function _print_plain_table(
+        io::IO, title::AbstractString, header::Vector{String},
+        rows::Vector{Vector{String}}
+    )
     println(io, title)
-    widths = [maximum(length, vcat(header[j], [r[j] for r in rows]))
-              for j in eachindex(header)]
-    println(io, "  ",
-            join((j == 1 ? rpad(header[j], widths[j]) : lpad(header[j], widths[j])
-                  for j in eachindex(header)), "  "))
+    widths = [
+        maximum(length, vcat(header[j], [r[j] for r in rows]))
+            for j in eachindex(header)
+    ]
+    println(
+        io, "  ",
+        join(
+            (
+                j == 1 ? rpad(header[j], widths[j]) : lpad(header[j], widths[j])
+                    for j in eachindex(header)
+            ), "  "
+        )
+    )
     println(io, "  ", join(("-"^widths[j] for j in eachindex(header)), "  "))
     for r in rows
-        println(io, "  ",
-                join((j == 1 ? rpad(r[j], widths[j]) : lpad(r[j], widths[j])
-                      for j in eachindex(header)), "  "))
+        println(
+            io, "  ",
+            join(
+                (
+                    j == 1 ? rpad(r[j], widths[j]) : lpad(r[j], widths[j])
+                        for j in eachindex(header)
+                ), "  "
+            )
+        )
     end
     return nothing
 end
 
-function _print_md_table(io::IO, title::AbstractString, header::Vector{String},
-                         rows::Vector{Vector{String}})
+function _print_md_table(
+        io::IO, title::AbstractString, header::Vector{String},
+        rows::Vector{Vector{String}}
+    )
     println(io, "**", title, "**\n")
     println(io, "| ", join(header, " | "), " |")
     println(io, "|:--", repeat("|--:", length(header) - 1), "|")
@@ -336,16 +406,30 @@ function _print_md_table(io::IO, title::AbstractString, header::Vector{String},
     return nothing
 end
 
-function _print_html_table(io::IO, title::AbstractString, header::Vector{String},
-                           rows::Vector{Vector{String}})
+function _print_html_table(
+        io::IO, title::AbstractString, header::Vector{String},
+        rows::Vector{Vector{String}}
+    )
     println(io, "<p><strong>", title, "</strong></p>")
-    println(io, "<table><thead><tr>",
-            join(("<th style=\"text-align:$(j == 1 ? "left" : "right");\">$(header[j])</th>"
-                  for j in eachindex(header))), "</tr></thead><tbody>")
+    println(
+        io, "<table><thead><tr>",
+        join(
+            (
+                "<th style=\"text-align:$(j == 1 ? "left" : "right");\">$(header[j])</th>"
+                    for j in eachindex(header)
+            )
+        ), "</tr></thead><tbody>"
+    )
     for r in rows
-        println(io, "<tr>",
-                join(("<td style=\"text-align:$(j == 1 ? "left" : "right");\">$(r[j])</td>"
-                      for j in eachindex(header))), "</tr>")
+        println(
+            io, "<tr>",
+            join(
+                (
+                    "<td style=\"text-align:$(j == 1 ? "left" : "right");\">$(r[j])</td>"
+                        for j in eachindex(header)
+                )
+            ), "</tr>"
+        )
     end
     println(io, "</tbody></table>")
     return nothing
@@ -353,99 +437,135 @@ end
 
 # Compact one-line show methods
 function Base.show(io::IO, mdp::EcologicalMDP{T}) where {T}
-    return print(io, "EcologicalMDP{", T, "}(", n_states(mdp), " states × ", n_actions(mdp),
-                 " actions, γ=", mdp.discount,
-                 mdp.horizon === nothing ? "" : ", H=$(mdp.horizon)", ")")
+    return print(
+        io, "EcologicalMDP{", T, "}(", n_states(mdp), " states × ", n_actions(mdp),
+        " actions, γ=", mdp.discount,
+        mdp.horizon === nothing ? "" : ", H=$(mdp.horizon)", ")"
+    )
 end
 
 function Base.show(io::IO, pomdp::EcologicalPOMDP{T}) where {T}
-    return print(io, "EcologicalPOMDP{", T, "}(", n_states(pomdp), " states × ",
-                 n_actions(pomdp), " actions × ", n_observations(pomdp),
-                 " obs, γ=", pomdp.mdp.discount, ", signal_of=:", pomdp.signal_of, ")")
+    return print(
+        io, "EcologicalPOMDP{", T, "}(", n_states(pomdp), " states × ",
+        n_actions(pomdp), " actions × ", n_observations(pomdp),
+        " obs, γ=", pomdp.mdp.discount, ", signal_of=:", pomdp.signal_of, ")"
+    )
 end
 
 function Base.show(io::IO, am::AdaptiveModelPOMDP{T}) where {T}
-    return print(io, "AdaptiveModelPOMDP{", T, "}(", length(am.models), " models × ",
-                 length(am.physical_states), " physical states × ", length(am.actions),
-                 " actions)")
+    return print(
+        io, "AdaptiveModelPOMDP{", T, "}(", length(am.models), " models × ",
+        length(am.physical_states), " physical states × ", length(am.actions),
+        " actions)"
+    )
 end
 
 function Base.show(io::IO, pol::MDPPolicy{T}) where {T}
-    return print(io, "MDPPolicy{", T, "}(:", pol.method, ", ", length(pol.states),
-                 " states, ", pol.is_randomized ? "randomized" : "deterministic",
-                 ", converged=", pol.converged, ")")
+    return print(
+        io, "MDPPolicy{", T, "}(:", pol.method, ", ", length(pol.states),
+        " states, ", pol.is_randomized ? "randomized" : "deterministic",
+        ", converged=", pol.converged, ")"
+    )
 end
 
 function Base.show(io::IO, pol::AlphaVectorPolicy{T}) where {T}
-    print(io, "AlphaVectorPolicy{", T, "}(:", pol.method, ", ", size(pol.vectors, 1),
-          " α-vectors × ", size(pol.vectors, 2), " states")
+    print(
+        io, "AlphaVectorPolicy{", T, "}(:", pol.method, ", ", size(pol.vectors, 1),
+        " α-vectors × ", size(pol.vectors, 2), " states"
+    )
     pol.bellman_gap === nothing ||
         print(io, ", gap=", _fmt_cell(pol.bellman_gap))
     return print(io, ")")
 end
 
 function Base.show(io::IO, res::ContinuousSDPResult)
-    return print(io, "ContinuousSDPResult(", length(res.nodes), "D, :", res.interpolation,
-                 ", residual=", _fmt_cell(res.residual), ", converged=", res.converged, ")")
+    return print(
+        io, "ContinuousSDPResult(", length(res.nodes), "D, :", res.interpolation,
+        ", residual=", _fmt_cell(res.residual), ", converged=", res.converged, ")"
+    )
 end
 
 function Base.show(io::IO, res::CMDPResult)
-    return print(io, "CMDPResult(:", res.status, ", objective=", _fmt_cell(res.objective),
-                 ", ", length(res.budgets), " constraints)")
+    return print(
+        io, "CMDPResult(:", res.status, ", objective=", _fmt_cell(res.objective),
+        ", ", length(res.budgets), " constraints)"
+    )
 end
 
 function Base.show(io::IO, res::OptimalStoppingResult)
-    return print(io, "OptimalStoppingResult(", length(res.values), " states, stop=",
-                 count(res.stop_now), "/", length(res.stop_now),
-                 res.stopping_threshold === nothing ? "" :
-                 ", threshold=$(_fmt_cell(res.stopping_threshold))", ")")
+    return print(
+        io, "OptimalStoppingResult(", length(res.values), " states, stop=",
+        count(res.stop_now), "/", length(res.stop_now),
+        res.stopping_threshold === nothing ? "" :
+            ", threshold=$(_fmt_cell(res.stopping_threshold))", ")"
+    )
 end
 
 function Base.show(io::IO, r::MSEResult)
-    return print(io, "MSEResult(:", r.procedure_name, " on :", r.om_name,
-                 ", yield=", _fmt_cell(r.mean_yield), "±", _fmt_cell(r.yield_se),
-                 ", P(<Blim)=", _fmt_cell(r.p_below_blim),
-                 ", collapse=", _fmt_cell(r.collapse_probability), ")")
+    return print(
+        io, "MSEResult(:", r.procedure_name, " on :", r.om_name,
+        ", yield=", _fmt_cell(r.mean_yield), "±", _fmt_cell(r.yield_se),
+        ", P(<Blim)=", _fmt_cell(r.p_below_blim),
+        ", collapse=", _fmt_cell(r.collapse_probability), ")"
+    )
 end
 
 function Base.show(io::IO, c::MSEComparison)
-    return print(io, "MSEComparison(:", c.om_name, ", ", length(c.results),
-                 " procedures, H=", c.horizon, ", R=", c.n_replicates, ")")
+    return print(
+        io, "MSEComparison(:", c.om_name, ", ", length(c.results),
+        " procedures, H=", c.horizon, ", R=", c.n_replicates, ")"
+    )
 end
 
 function Base.show(io::IO, d::AdaptiveValueDecomposition)
-    return print(io, "AdaptiveValueDecomposition(fixed=", _fmt_cell(d.fixed_plan),
-                 ", passive=", _fmt_cell(d.passive), ", active=", _fmt_cell(d.active),
-                 ", perfect=", _fmt_cell(d.perfect), ")")
+    return print(
+        io, "AdaptiveValueDecomposition(fixed=", _fmt_cell(d.fixed_plan),
+        ", passive=", _fmt_cell(d.passive), ", active=", _fmt_cell(d.active),
+        ", perfect=", _fmt_cell(d.perfect), ")"
+    )
 end
 
 # Rich tabular displays for MSEComparison, AdaptiveValueDecomposition, and MDPPolicy
 function _table_data(comp::MSEComparison)
     title = "MSEComparison (:$(comp.om_name), H=$(comp.horizon), R=$(comp.n_replicates))"
-    header = ["procedure", "mean_yield", "yield_se", "aav", "p_above_bmsy", "p_below_blim",
-              "collapse", "term_B"]
-    rows = Vector{String}[[String(r.procedure_name), _fmt_cell(r.mean_yield),
-                           _fmt_cell(r.yield_se), _fmt_cell(r.aav),
-                           _fmt_cell(r.p_above_bmsy), _fmt_cell(r.p_below_blim),
-                           _fmt_cell(r.collapse_probability),
-                           _fmt_cell(r.terminal_biomass)] for r in comp.results]
+    header = [
+        "procedure", "mean_yield", "yield_se", "aav", "p_above_bmsy", "p_below_blim",
+        "collapse", "term_B",
+    ]
+    rows = Vector{String}[
+        [
+            String(r.procedure_name), _fmt_cell(r.mean_yield),
+            _fmt_cell(r.yield_se), _fmt_cell(r.aav),
+            _fmt_cell(r.p_above_bmsy), _fmt_cell(r.p_below_blim),
+            _fmt_cell(r.collapse_probability),
+            _fmt_cell(r.terminal_biomass),
+        ] for r in comp.results
+    ]
     return title, header, rows
 end
 
 function _table_data(d::AdaptiveValueDecomposition)
     title = "AdaptiveValueDecomposition (γ=$(_fmt_cell(d.discount))" *
-            (d.horizon === nothing ? ", infinite horizon)" : ", H=$(d.horizon))")
+        (d.horizon === nothing ? ", infinite horizon)" : ", H=$(d.horizon))")
     header = ["strategy", "value", "gain over fixed"]
-    rows = Vector{String}[[String(r.strategy), _fmt_cell(r.value),
-                           _fmt_cell(r.gain_over_fixed)] for r in Tables.rows(d)]
+    rows = Vector{String}[
+        [
+            String(r.strategy), _fmt_cell(r.value),
+            _fmt_cell(r.gain_over_fixed),
+        ] for r in Tables.rows(d)
+    ]
     return title, header, rows
 end
 
 function _table_data(pol::MDPPolicy)
     title = "MDPPolicy (:$(pol.method), $(length(pol.states)) states)"
     header = ["state", "action", "value"]
-    rows = Vector{String}[[String(pol.states[s]), String(pol.actions[pol.policy[s]]),
-                           _fmt_cell(pol.values[s])] for s in eachindex(pol.states)]
+    rows = Vector{String}[
+        [
+            String(pol.states[s]), String(pol.actions[pol.policy[s]]),
+            _fmt_cell(pol.values[s]),
+        ] for s in eachindex(pol.states)
+    ]
     return title, header, rows
 end
 

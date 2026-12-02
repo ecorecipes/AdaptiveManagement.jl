@@ -18,21 +18,25 @@ ecological state estimation under imperfect observations.
 - `n_particles`: number of particles (default `400`).
 - `ess_threshold`: systematic resampling fires when `ESS < ess_threshold * n_particles`.
 """
-struct ParticleBeliefFilter{F,L}
+struct ParticleBeliefFilter{F, L}
     transition::F
     obs_logpdf::L
     n_particles::Int
     ess_threshold::Float64
 end
 
-function ParticleBeliefFilter(transition, obs_logpdf; n_particles::Integer=400,
-                              ess_threshold::Real=0.5)
+function ParticleBeliefFilter(
+        transition, obs_logpdf; n_particles::Integer = 400,
+        ess_threshold::Real = 0.5
+    )
     n_particles >= 10 ||
         throw(ArgumentError("n_particles must be at least 10, got $n_particles"))
     (isfinite(ess_threshold) && 0.0 <= ess_threshold <= 1.0) ||
         throw(ArgumentError("ess_threshold must lie in [0, 1], got $ess_threshold"))
-    return ParticleBeliefFilter(transition, obs_logpdf, Int(n_particles),
-                                Float64(ess_threshold))
+    return ParticleBeliefFilter(
+        transition, obs_logpdf, Int(n_particles),
+        Float64(ess_threshold)
+    )
 end
 
 """
@@ -62,8 +66,10 @@ _as_state_vec(x::Tuple) = Float64[Float64(v) for v in x]
 Initialise a [`ParticleState`](@ref) by drawing `pf.n_particles` independent samples from
 `prior_sampler(rng)` with uniform weights.
 """
-function init_particle_filter(pf::ParticleBeliefFilter, prior_sampler;
-                              rng::AbstractRNG=Xoshiro(1))
+function init_particle_filter(
+        pf::ParticleBeliefFilter, prior_sampler;
+        rng::AbstractRNG = Xoshiro(1)
+    )
     first_x = _as_state_vec(prior_sampler(rng))
     d = length(first_x)
     n = pf.n_particles
@@ -76,8 +82,10 @@ function init_particle_filter(pf::ParticleBeliefFilter, prior_sampler;
     return ParticleState(P, w, Float64(n))
 end
 
-function _systematic_resample(P::Matrix{Float64}, weights::Vector{Float64},
-                              rng::AbstractRNG)
+function _systematic_resample(
+        P::Matrix{Float64}, weights::Vector{Float64},
+        rng::AbstractRNG
+    )
     d, n = size(P)
     P_new = Matrix{Float64}(undef, d, n)
     u0 = rand(rng) / n
@@ -104,8 +112,10 @@ Advance `state` by one step under control `u` and new observation `y`: propagate
 particle through `pf.transition`, weights by `pf.obs_logpdf(y, x_next, u)`, normalises in
 log-space, and performs low-variance systematic resampling when `ESS < ess_threshold * N`.
 """
-function update_particle_filter(pf::ParticleBeliefFilter, state::ParticleState, u, y;
-                                rng::AbstractRNG=Xoshiro(1))
+function update_particle_filter(
+        pf::ParticleBeliefFilter, state::ParticleState, u, y;
+        rng::AbstractRNG = Xoshiro(1)
+    )
     d, n = size(state.particles)
     P_next = Matrix{Float64}(undef, d, n)
     logw = Vector{Float64}(undef, n)
@@ -115,7 +125,7 @@ function update_particle_filter(pf::ParticleBeliefFilter, state::ParticleState, 
         P_next[:, i] = x_next
         lw_prev = state.weights[i] > 0.0 ? log(state.weights[i]) : -Inf
         ll = Float64(pf.obs_logpdf(y, x_next, u))
-        logw[i] = lw_prev + (isfinite(ll) ? ll : -1e6)
+        logw[i] = lw_prev + (isfinite(ll) ? ll : -1.0e6)
     end
     m = maximum(logw)
     w = Vector{Float64}(undef, n)
@@ -156,7 +166,7 @@ end
 
 Weighted posterior `q`-quantile (`0 ≤ q ≤ 1`) of state component `dim` in `ps`.
 """
-function particle_quantile(ps::ParticleState, q::Real; dim::Integer=1)
+function particle_quantile(ps::ParticleState, q::Real; dim::Integer = 1)
     (isfinite(q) && 0.0 <= q <= 1.0) ||
         throw(ArgumentError("quantile q must lie in [0, 1], got $q"))
     1 <= dim <= size(ps.particles, 1) ||
@@ -200,24 +210,26 @@ dynamics `x_{t+1} = g(x_t, u_t)`:
 - `feasible_control`: optional state-dependent upper/lower control clamp
   `feasible_control(x, u) -> u_clamped` (for example capping catch at `0.95 * x`).
 """
-struct EcologicalMPC{G,R,V,FC}
+struct EcologicalMPC{G, R, V, FC}
     dynamics::G
     stage_reward::R
     terminal_value::V
     horizon::Int
     discount::Float64
-    control_bounds::Tuple{Float64,Float64}
-    state_floor::Union{Nothing,Vector{Float64}}
-    state_ceiling::Union{Nothing,Vector{Float64}}
+    control_bounds::Tuple{Float64, Float64}
+    state_floor::Union{Nothing, Vector{Float64}}
+    state_ceiling::Union{Nothing, Vector{Float64}}
     floor_penalty::Float64
-    action_rate_limit::Union{Nothing,Float64}
+    action_rate_limit::Union{Nothing, Float64}
     feasible_control::FC
 end
 
-function EcologicalMPC(; dynamics, stage_reward, horizon::Integer, control_bounds,
-                       terminal_value=x -> 0.0, discount::Real=0.95, state_floor=nothing,
-                       state_ceiling=nothing, floor_penalty::Real=1e4,
-                       action_rate_limit=nothing, feasible_control=nothing)
+function EcologicalMPC(;
+        dynamics, stage_reward, horizon::Integer, control_bounds,
+        terminal_value = x -> 0.0, discount::Real = 0.95, state_floor = nothing,
+        state_ceiling = nothing, floor_penalty::Real = 1.0e4,
+        action_rate_limit = nothing, feasible_control = nothing
+    )
     horizon >= 1 || throw(ArgumentError("horizon must be at least 1, got $horizon"))
     (isfinite(discount) && 0.0 < discount <= 1.0) ||
         throw(ArgumentError("discount must lie in (0, 1], got $discount"))
@@ -231,13 +243,17 @@ function EcologicalMPC(; dynamics, stage_reward, horizon::Integer, control_bound
     arl = action_rate_limit === nothing ? nothing : Float64(action_rate_limit)
     arl !== nothing && (arl < 0.0 || !isfinite(arl)) &&
         throw(ArgumentError("action_rate_limit must be nonnegative and finite"))
-    return EcologicalMPC(dynamics, stage_reward, terminal_value, Int(horizon),
-                         Float64(discount), (ulo, uhi), sf, sc, Float64(floor_penalty), arl,
-                         feasible_control)
+    return EcologicalMPC(
+        dynamics, stage_reward, terminal_value, Int(horizon),
+        Float64(discount), (ulo, uhi), sf, sc, Float64(floor_penalty), arl,
+        feasible_control
+    )
 end
 
-function _mpc_rollout_score(mpc::EcologicalMPC, x0, u_seq::Vector{Float64},
-                            u_prev::Union{Nothing,Float64})
+function _mpc_rollout_score(
+        mpc::EcologicalMPC, x0, u_seq::Vector{Float64},
+        u_prev::Union{Nothing, Float64}
+    )
     N = mpc.horizon
     is_scalar = x0 isa Real
     x = is_scalar ? Float64(x0) : Float64.(x0)
@@ -284,12 +300,14 @@ function _mpc_rollout_score(mpc::EcologicalMPC, x0, u_seq::Vector{Float64},
         prev_u = u
     end
     obj += disc * Float64(mpc.terminal_value(x))
-    feasible = min_margin >= -1e-9 && penalty <= 1e-9
+    feasible = min_margin >= -1.0e-9 && penalty <= 1.0e-9
     return obj - penalty, obj, states, feasible, min_margin
 end
 
-function _mpc_coordinate_refine!(u_seq::Vector{Float64}, mpc::EcologicalMPC, x0,
-                                 u_prev::Union{Nothing,Float64}, n_passes::Int)
+function _mpc_coordinate_refine!(
+        u_seq::Vector{Float64}, mpc::EcologicalMPC, x0,
+        u_prev::Union{Nothing, Float64}, n_passes::Int
+    )
     N = mpc.horizon
     ulo, uhi = mpc.control_bounds
     best_score, _, _, _, _ = _mpc_rollout_score(mpc, x0, u_seq, u_prev)
@@ -306,7 +324,7 @@ function _mpc_coordinate_refine!(u_seq::Vector{Float64}, mpc::EcologicalMPC, x0,
                 lo = max(lo, u_seq[t - 1] - mpc.action_rate_limit)
                 hi = min(hi, u_seq[t - 1] + mpc.action_rate_limit)
             end
-            hi <= lo + 1e-12 && continue
+            hi <= lo + 1.0e-12 && continue
             # Coarse bracket along coordinate t
             orig = u_seq[t]
             nc = 9
@@ -333,7 +351,7 @@ function _mpc_coordinate_refine!(u_seq::Vector{Float64}, mpc::EcologicalMPC, x0,
             u_seq[t] = d
             fd, _, _, _, _ = _mpc_rollout_score(mpc, x0, u_seq, u_prev)
             for _ in 1:18
-                h <= 1e-7 * max(1.0, abs(left) + abs(right)) && break
+                h <= 1.0e-7 * max(1.0, abs(left) + abs(right)) && break
                 if fc > fd
                     right = d
                     d = c
@@ -360,7 +378,7 @@ function _mpc_coordinate_refine!(u_seq::Vector{Float64}, mpc::EcologicalMPC, x0,
                 best_u = mid
             end
             u_seq[t] = best_u
-            if best_s > best_score + 1e-9
+            if best_s > best_score + 1.0e-9
                 best_score = best_s
                 improved = true
             end
@@ -385,15 +403,17 @@ When `x0` is a [`ParticleState`](@ref), `state_summary = :mean` uses the posteri
 Returns `(; action, control_sequence, predicted_states, objective, penalized_objective,
 feasible, min_state_margin)`.
 """
-function mpc_action(mpc::EcologicalMPC, x0; u_prev::Union{Nothing,Real}=nothing,
-                    n_starts::Integer=5, max_passes::Integer=8, state_summary::Symbol=:mean,
-                    quantile_level::Real=0.25)
+function mpc_action(
+        mpc::EcologicalMPC, x0; u_prev::Union{Nothing, Real} = nothing,
+        n_starts::Integer = 5, max_passes::Integer = 8, state_summary::Symbol = :mean,
+        quantile_level::Real = 0.25
+    )
     x_init = if x0 isa ParticleState
         d = size(x0.particles, 1)
         v = if state_summary === :mean
             particle_mean(x0)
         elseif state_summary === :quantile
-            Float64[particle_quantile(x0, quantile_level; dim=i) for i in 1:d]
+            Float64[particle_quantile(x0, quantile_level; dim = i) for i in 1:d]
         else
             throw(ArgumentError("state_summary must be :mean or :quantile, got :$state_summary"))
         end
@@ -418,8 +438,10 @@ function mpc_action(mpc::EcologicalMPC, x0; u_prev::Union{Nothing,Real}=nothing,
             best_u = copy(cand)
         end
     end
-    pen_obj, raw_obj, pred_states, feasible, min_margin = _mpc_rollout_score(mpc, x_init,
-                                                                             best_u, up)
+    pen_obj, raw_obj, pred_states, feasible, min_margin = _mpc_rollout_score(
+        mpc, x_init,
+        best_u, up
+    )
     act = clamp(best_u[1], ulo, uhi)
     if up !== nothing && mpc.action_rate_limit !== nothing
         act = clamp(act, up - mpc.action_rate_limit, up + mpc.action_rate_limit)
@@ -427,9 +449,11 @@ function mpc_action(mpc::EcologicalMPC, x0; u_prev::Union{Nothing,Real}=nothing,
     if mpc.feasible_control !== nothing
         act = clamp(Float64(mpc.feasible_control(x_init, act)), ulo, uhi)
     end
-    return (; action=act, control_sequence=best_u, predicted_states=pred_states,
-            objective=raw_obj, penalized_objective=pen_obj, feasible,
-            min_state_margin=min_margin)
+    return (;
+        action = act, control_sequence = best_u, predicted_states = pred_states,
+        objective = raw_obj, penalized_objective = pen_obj, feasible,
+        min_state_margin = min_margin,
+    )
 end
 
 struct _ConstPriorSampler
@@ -455,11 +479,13 @@ initial state `x0`.
 Returns `(; states, estimates, observations, actions, rewards, discounted_return,
 total_return, floor_violations)`.
 """
-function simulate_mpc(mpc::EcologicalMPC, x0; steps::Integer, true_dynamics=nothing,
-                      obs_model=nothing,
-                      filter::Union{Nothing,ParticleBeliefFilter}=nothing,
-                      prior_sampler=nothing, state_summary::Symbol=:mean,
-                      quantile_level::Real=0.25, rng::AbstractRNG=Xoshiro(1))
+function simulate_mpc(
+        mpc::EcologicalMPC, x0; steps::Integer, true_dynamics = nothing,
+        obs_model = nothing,
+        filter::Union{Nothing, ParticleBeliefFilter} = nothing,
+        prior_sampler = nothing, state_summary::Symbol = :mean,
+        quantile_level::Real = 0.25, rng::AbstractRNG = Xoshiro(1)
+    )
     steps >= 1 || throw(ArgumentError("steps must be at least 1, got $steps"))
     H = Int(steps)
     is_scalar = x0 isa Real
@@ -472,7 +498,7 @@ function simulate_mpc(mpc::EcologicalMPC, x0; steps::Integer, true_dynamics=noth
     states[1] = x
     pstate = if filter !== nothing
         sampler = prior_sampler === nothing ? _ConstPriorSampler(_as_state_vec(x)) :
-                  prior_sampler
+            prior_sampler
         init_particle_filter(filter, sampler; rng)
     else
         nothing
@@ -503,15 +529,16 @@ function simulate_mpc(mpc::EcologicalMPC, x0; steps::Integer, true_dynamics=noth
         states[t + 1] = x
         if mpc.state_floor !== nothing
             xv = _as_state_vec(x)
-            if any(i -> xv[i] < mpc.state_floor[i] - 1e-9, eachindex(mpc.state_floor))
+            if any(i -> xv[i] < mpc.state_floor[i] - 1.0e-9, eachindex(mpc.state_floor))
                 violations += 1
             end
         end
-        if filter !== nothing
+        if filter !== nothing && pstate !== nothing
             y = obs_model === nothing ? x : obs_model(x, rng)
             observations[t] = y
-            pstate = update_particle_filter(filter, pstate, u, y; rng)
-            m = particle_mean(pstate)
+            ps_next = update_particle_filter(filter, pstate, u, y; rng)
+            pstate = ps_next
+            m = particle_mean(ps_next)
             estimates[t + 1] = is_scalar ? m[1] : m
         else
             observations[t] = obs_model === nothing ? x : obs_model(x, rng)
@@ -519,6 +546,8 @@ function simulate_mpc(mpc::EcologicalMPC, x0; steps::Integer, true_dynamics=noth
         end
         u_prev = u
     end
-    return (; states, estimates, observations, actions, rewards,
-            discounted_return=disc_ret, total_return=tot_ret, floor_violations=violations)
+    return (;
+        states, estimates, observations, actions, rewards,
+        discounted_return = disc_ret, total_return = tot_ret, floor_violations = violations,
+    )
 end

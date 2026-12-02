@@ -25,43 +25,63 @@ An immutable finite-state, finite-action, finite-observation POMDP extending
   emitted from the current state `s`, then state transitions via `T[a]`, matching
   `DecisionAnalysis.adaptive_management`).
 """
-struct EcologicalPOMDP{T<:Real}
+struct EcologicalPOMDP{T <: Real}
     mdp::EcologicalMDP{T}
     observations::Vector{Symbol}
     observation_kernels::Vector{Matrix{T}}
     signal_of::Symbol
 end
 
-function _resolve_observation_matrices(actions::Vector{Symbol}, ns::Int, no::Int,
-                                       obs_kernels)
+function _resolve_observation_matrices(
+        actions::Vector{Symbol}, ns::Int, no::Int,
+        obs_kernels
+    )
     if obs_kernels isa AbstractMatrix{<:Real}
         return AbstractMatrix[obs_kernels for _ in actions]
     elseif obs_kernels isa AbstractVector{<:AbstractMatrix}
         length(obs_kernels) == length(actions) ||
-            throw(POMDPDomainError("observation_kernels has $(length(obs_kernels)) matrices " *
-                                   "for $(length(actions)) actions"))
+            throw(
+            POMDPDomainError(
+                "observation_kernels has $(length(obs_kernels)) matrices " *
+                    "for $(length(actions)) actions"
+            )
+        )
         return AbstractMatrix[M for M in obs_kernels]
     elseif obs_kernels isa NamedTuple || obs_kernels isa AbstractDict ||
-           (obs_kernels isa AbstractVector && !isempty(obs_kernels) &&
-            first(obs_kernels) isa Pair)
-        named = Dict{Symbol,AbstractMatrix}(Symbol(k) => v
-                                            for (k, v) in _named_pairs(obs_kernels))
+            (
+            obs_kernels isa AbstractVector && !isempty(obs_kernels) &&
+                first(obs_kernels) isa Pair
+        )
+        named = Dict{Symbol, AbstractMatrix}(
+            Symbol(k) => v
+                for (k, v) in _named_pairs(obs_kernels)
+        )
         for k in keys(named)
             k in actions ||
-                throw(POMDPDomainError("observation_kernels names unknown action :$k; " *
-                                       "expected subset of $actions"))
+                throw(
+                POMDPDomainError(
+                    "observation_kernels names unknown action :$k; " *
+                        "expected subset of $actions"
+                )
+            )
         end
         uninformative = zeros(Int, no, ns)
         uninformative[1, :] .= 1
         return AbstractMatrix[get(named, a, uninformative) for a in actions]
     else
-        throw(POMDPDomainError("observation_kernels must be a matrix, vector of matrices, or " *
-                               "mapping from actions to matrices, got $(typeof(obs_kernels))"))
+        throw(
+            POMDPDomainError(
+                "observation_kernels must be a matrix, vector of matrices, or " *
+                    "mapping from actions to matrices, got $(typeof(obs_kernels))"
+            )
+        )
     end
 end
 
-function EcologicalPOMDP(mdp::EcologicalMDP{T}, observations::AbstractVector,
-                         observation_kernels; signal_of::Symbol=:next) where {T}
+function EcologicalPOMDP(
+        mdp::EcologicalMDP{T}, observations::AbstractVector,
+        observation_kernels; signal_of::Symbol = :next
+    ) where {T}
     signal_of in (:next, :current) ||
         throw(POMDPDomainError("signal_of must be :next or :current, got :$signal_of"))
     obs = _check_unique_labels(observations, "observations", POMDPDomainError)
@@ -69,27 +89,37 @@ function EcologicalPOMDP(mdp::EcologicalMDP{T}, observations::AbstractVector,
     raw_O = _resolve_observation_matrices(mdp.actions, ns, no, observation_kernels)
     for (ai, O) in enumerate(raw_O)
         size(O) == (no, ns) ||
-            throw(POMDPDomainError("observation matrix for action :$(mdp.actions[ai]) must " *
-                                   "be $no × $ns (observations × states), got $(size(O))"))
-        _check_stochastic_columns(O, "observation matrix for action :$(mdp.actions[ai])",
-                                  POMDPDomainError)
+            throw(
+            POMDPDomainError(
+                "observation matrix for action :$(mdp.actions[ai]) must " *
+                    "be $no × $ns (observations × states), got $(size(O))"
+            )
+        )
+        _check_stochastic_columns(
+            O, "observation matrix for action :$(mdp.actions[ai])",
+            POMDPDomainError
+        )
     end
     R_raw = promote_type(T, (eltype(O) for O in raw_O)...)
     R_t = R_raw <: Integer ? Float64 : R_raw
     mdp_p = R_t === T ? mdp :
-            EcologicalMDP{R_t}(copy(mdp.states), copy(mdp.actions),
-                               Matrix{R_t}[Matrix{R_t}(M) for M in mdp.transitions],
-                               Matrix{R_t}(mdp.rewards), R_t(mdp.discount), mdp.horizon,
-                               mdp.baseline)
+        EcologicalMDP{R_t}(
+            copy(mdp.states), copy(mdp.actions),
+            Matrix{R_t}[Matrix{R_t}(M) for M in mdp.transitions],
+            Matrix{R_t}(mdp.rewards), R_t(mdp.discount), mdp.horizon,
+            mdp.baseline
+        )
     Os = Matrix{R_t}[Matrix{R_t}(O) for O in raw_O]
     return EcologicalPOMDP{R_t}(mdp_p, obs, Os, signal_of)
 end
 
-function EcologicalPOMDP(states::AbstractVector, actions::AbstractVector,
-                         observations::AbstractVector, transitions, observation_kernels,
-                         rewards::AbstractMatrix{<:Real}; discount::Real=0.95,
-                         horizon::Union{Nothing,Integer}=nothing,
-                         baseline::Union{Nothing,Symbol}=nothing, signal_of::Symbol=:next)
+function EcologicalPOMDP(
+        states::AbstractVector, actions::AbstractVector,
+        observations::AbstractVector, transitions, observation_kernels,
+        rewards::AbstractMatrix{<:Real}; discount::Real = 0.95,
+        horizon::Union{Nothing, Integer} = nothing,
+        baseline::Union{Nothing, Symbol} = nothing, signal_of::Symbol = :next
+    )
     mdp = EcologicalMDP(states, actions, transitions, rewards; discount, horizon, baseline)
     return EcologicalPOMDP(mdp, observations, observation_kernels; signal_of)
 end
@@ -114,7 +144,7 @@ Return a copy of the observation labels of `pomdp`.
 """
 observation_labels(pomdp::EcologicalPOMDP) = copy(pomdp.observations)
 
-function transition_matrix(pomdp::EcologicalPOMDP, a::Union{Integer,Symbol})
+function transition_matrix(pomdp::EcologicalPOMDP, a::Union{Integer, Symbol})
     return transition_matrix(pomdp.mdp, a)
 end
 
@@ -124,7 +154,7 @@ end
 Return a copy of the column-stochastic observation kernel `O[a]` (rows = observations,
 columns = states) for action `a` (index or `Symbol`).
 """
-function observation_matrix(pomdp::EcologicalPOMDP, a::Union{Integer,Symbol})
+function observation_matrix(pomdp::EcologicalPOMDP, a::Union{Integer, Symbol})
     idx = _resolve_index(pomdp.mdp.actions, a, "action", POMDPDomainError)
     return copy(pomdp.observation_kernels[idx])
 end
@@ -179,8 +209,10 @@ Returns `(b_next, p_obs)` where `p_obs = P(o | b, a)` is the observation probabi
 `p_obs == 0`). Respects `pomdp.signal_of` (`:next` or `:current`) and preserves exact
 `Rational` arithmetic when inputs are rational.
 """
-function belief_update(pomdp::EcologicalPOMDP{T}, b::AbstractVector{<:Real},
-                       a::Union{Integer,Symbol}, o::Union{Integer,Symbol}) where {T}
+function belief_update(
+        pomdp::EcologicalPOMDP{T}, b::AbstractVector{<:Real},
+        a::Union{Integer, Symbol}, o::Union{Integer, Symbol}
+    ) where {T}
     ns = n_states(pomdp)
     _check_probability_vector(b, ns, "belief", POMDPDomainError)
     ai = _resolve_index(pomdp.mdp.actions, a, "action", POMDPDomainError)
@@ -218,7 +250,7 @@ end
 function _fast_belief_update(K_ao::Matrix{Float64}, b::Vector{Float64})
     w = K_ao * b
     p = sum(w)
-    if p <= 1e-15
+    if p <= 1.0e-15
         return w, 0.0
     end
     w ./= p
@@ -246,17 +278,17 @@ Fields:
   solutions, stage `n` holds `(vectors, vector_actions)` with `n` periods remaining.
 - `iterations::Int`, `converged::Bool`.
 """
-struct AlphaVectorPolicy{T<:Real}
+struct AlphaVectorPolicy{T <: Real}
     states::Vector{Symbol}
     actions::Vector{Symbol}
     vectors::Matrix{T}
     vector_actions::Vector{Int}
     method::Symbol
-    lower_bound::Union{Nothing,Float64}
-    upper_bound::Union{Nothing,Float64}
-    bellman_gap::Union{Nothing,Float64}
-    belief_points::Union{Nothing,Vector{Vector{Float64}}}
-    stage_vectors::Union{Nothing,Vector{Tuple{Matrix{T},Vector{Int}}}}
+    lower_bound::Union{Nothing, Float64}
+    upper_bound::Union{Nothing, Float64}
+    bellman_gap::Union{Nothing, Float64}
+    belief_points::Union{Nothing, Vector{Vector{Float64}}}
+    stage_vectors::Union{Nothing, Vector{Tuple{Matrix{T}, Vector{Int}}}}
     iterations::Int
     converged::Bool
 end
@@ -281,8 +313,10 @@ function alpha_value(vectors::AbstractMatrix{<:Real}, b::AbstractVector{<:Real})
     return best
 end
 
-function alpha_value(pol::AlphaVectorPolicy, b::AbstractVector{<:Real};
-                     remaining::Union{Nothing,Integer}=nothing)
+function alpha_value(
+        pol::AlphaVectorPolicy, b::AbstractVector{<:Real};
+        remaining::Union{Nothing, Integer} = nothing
+    )
     if remaining !== nothing && pol.stage_vectors !== nothing
         1 <= remaining <= length(pol.stage_vectors) ||
             throw(ArgumentError("remaining must be in 1:$(length(pol.stage_vectors)), got $remaining"))
@@ -298,14 +332,18 @@ end
 Return the optimal action label recommended by `pol` at belief `b` (with `remaining` periods
 left for finite-horizon policies).
 """
-function alpha_action(pol::AlphaVectorPolicy, b::AbstractVector{<:Real};
-                      remaining::Union{Nothing,Integer}=nothing)
+function alpha_action(
+        pol::AlphaVectorPolicy, b::AbstractVector{<:Real};
+        remaining::Union{Nothing, Integer} = nothing
+    )
     idx = _alpha_best_action_index(pol, b; remaining)
     return pol.actions[idx]
 end
 
-function _alpha_best_action_index(pol::AlphaVectorPolicy, b::AbstractVector{<:Real};
-                                  remaining::Union{Nothing,Integer}=nothing)
+function _alpha_best_action_index(
+        pol::AlphaVectorPolicy, b::AbstractVector{<:Real};
+        remaining::Union{Nothing, Integer} = nothing
+    )
     vecs, acts = if remaining !== nothing && pol.stage_vectors !== nothing
         1 <= remaining <= length(pol.stage_vectors) ||
             throw(ArgumentError("remaining must be in 1:$(length(pol.stage_vectors)), got $remaining"))
@@ -336,9 +374,11 @@ Remove duplicate and pointwise-dominated α-vectors while preserving `max_i α_i
 belief `b` on the simplex (up to `atol`). For two-state problems, computes the exact convex
 upper envelope over `[0, 1]`.
 """
-function prune_alpha_vectors(vectors::AbstractMatrix{T},
-                             vector_actions::AbstractVector{<:Integer};
-                             atol::Real=1e-10) where {T<:Real}
+function prune_alpha_vectors(
+        vectors::AbstractMatrix{T},
+        vector_actions::AbstractVector{<:Integer};
+        atol::Real = 1.0e-10
+    ) where {T <: Real}
     m, ns = size(vectors)
     length(vector_actions) == m ||
         throw(POMDPDomainError("vector_actions length $(length(vector_actions)) != $m rows"))
@@ -348,7 +388,7 @@ function prune_alpha_vectors(vectors::AbstractMatrix{T},
         return Matrix{T}(vectors[keep, :]), Int[Int(vector_actions[i]) for i in keep]
     end
     # Sort descending by row sum so dominating vectors come first
-    order = sortperm([sum(view(vectors, i, :)) for i in 1:m]; rev=true)
+    order = sortperm([sum(view(vectors, i, :)) for i in 1:m]; rev = true)
     kept = Int[]
     for idx in order
         dominated = false
@@ -371,24 +411,26 @@ function prune_alpha_vectors(vectors::AbstractMatrix{T},
     return Matrix{T}(vectors[kept, :]), Int[Int(vector_actions[i]) for i in kept]
 end
 
-function prune_alpha_vectors(pol::AlphaVectorPolicy{T}; atol::Real=1e-10) where {T}
+function prune_alpha_vectors(pol::AlphaVectorPolicy{T}; atol::Real = 1.0e-10) where {T}
     V, A = prune_alpha_vectors(pol.vectors, pol.vector_actions; atol)
-    return AlphaVectorPolicy{T}(copy(pol.states), copy(pol.actions), V, A, pol.method,
-                                pol.lower_bound, pol.upper_bound, pol.bellman_gap,
-                                pol.belief_points, pol.stage_vectors, pol.iterations,
-                                pol.converged)
+    return AlphaVectorPolicy{T}(
+        copy(pol.states), copy(pol.actions), V, A, pol.method,
+        pol.lower_bound, pol.upper_bound, pol.bellman_gap,
+        pol.belief_points, pol.stage_vectors, pol.iterations,
+        pol.converged
+    )
 end
 
 # Exact 2-state upper envelope of lines α[i, 1] * (1 - x) + α[i, 2] * x over x ∈ [0, 1].
-function _envelope_2d(G::AbstractMatrix{T}, atol::Real) where {T<:Real}
+function _envelope_2d(G::AbstractMatrix{T}, atol::Real) where {T <: Real}
     m = size(G, 1)
     m <= 1 && return collect(1:m)
     # Use Float64 for crossing checks when T is floating point, exact for Rational
     slopes = [G[i, 2] - G[i, 1] for i in 1:m]
-    order = sort(1:m; by=i -> (slopes[i], -G[i, 1], i))
+    order = sort(1:m; by = i -> (slopes[i], -G[i, 1], i))
     hull = Int[]
     g_scale = T <: Rational ? one(T) : max(one(T), maximum(abs, G))
-    slope_tol = T <: Rational ? zero(T) : max(T(atol), T(1e-12) * g_scale)
+    slope_tol = T <: Rational ? zero(T) : max(T(atol), T(1.0e-12) * g_scale)
     x_tol = T <: Rational ? zero(T) : T(atol)
     for i in order
         if !isempty(hull)
@@ -470,15 +512,19 @@ Solves the underlying fully observed [`EcologicalMDP`](@ref) for `Q*(a, s)` and 
 rows as `|A|` α-vectors. Always satisfies `V*(b) ≤ V_QMDP(b) ≤ V_perfect(b)` for every belief
 `b`.
 """
-function solve_qmdp(pomdp::EcologicalPOMDP; tol::Real=1e-10, max_iter::Integer=10_000,
-                    b0::Union{Nothing,AbstractVector{<:Real}}=nothing)
+function solve_qmdp(
+        pomdp::EcologicalPOMDP; tol::Real = 1.0e-10, max_iter::Integer = 10_000,
+        b0::Union{Nothing, AbstractVector{<:Real}} = nothing
+    )
     mdp_pol = value_iteration(pomdp.mdp; tol, max_iter)
     vecs = Matrix{Float64}(mdp_pol.q_values)
     acts = collect(1:n_actions(pomdp))
     ub = b0 === nothing ? nothing : Float64(alpha_value(vecs, Float64.(b0)))
-    return AlphaVectorPolicy{Float64}(state_labels(pomdp), action_labels(pomdp), vecs, acts,
-                                      :qmdp, nothing, ub, nothing, nothing, nothing,
-                                      mdp_pol.iterations, mdp_pol.converged)
+    return AlphaVectorPolicy{Float64}(
+        state_labels(pomdp), action_labels(pomdp), vecs, acts,
+        :qmdp, nothing, ub, nothing, nothing, nothing,
+        mdp_pol.iterations, mdp_pol.converged
+    )
 end
 
 """
@@ -493,8 +539,10 @@ Compute the Fast Informed Bound (Hauskrecht 2000) for an infinite-horizon discou
 Always produces a tighter (or equal) certified upper bound than QMDP:
 `V*(b) ≤ V_FIB(b) ≤ V_QMDP(b) ≤ V_perfect(b)` for every belief `b`.
 """
-function solve_fib(pomdp::EcologicalPOMDP; tol::Real=1e-9, max_iter::Integer=5_000,
-                   b0::Union{Nothing,AbstractVector{<:Real}}=nothing, strict::Bool=false)
+function solve_fib(
+        pomdp::EcologicalPOMDP; tol::Real = 1.0e-9, max_iter::Integer = 5_000,
+        b0::Union{Nothing, AbstractVector{<:Real}} = nothing, strict::Bool = false
+    )
     pomdp.mdp.discount < 1 ||
         throw(POMDPDomainError("solve_fib requires discount < 1, got $(pomdp.mdp.discount)"))
     (isfinite(tol) && tol > 0) || throw(ArgumentError("tol must be positive, got $tol"))
@@ -504,7 +552,7 @@ function solve_fib(pomdp::EcologicalPOMDP; tol::Real=1e-9, max_iter::Integer=5_0
     R = Matrix{Float64}(pomdp.mdp.rewards)
     kernels = _ao_kernels_float(pomdp)
     # Initialize at QMDP Q-values (valid upper bound -> monotone descent from above!)
-    qmdp = solve_qmdp(pomdp; tol=min(Float64(tol), 1e-10))
+    qmdp = solve_qmdp(pomdp; tol = min(Float64(tol), 1.0e-10))
     α = copy(qmdp.vectors)
     α_next = similar(α)
     tmp = Vector{Float64}(undef, ns)
@@ -540,13 +588,19 @@ function solve_fib(pomdp::EcologicalPOMDP; tol::Real=1e-9, max_iter::Integer=5_0
         end
     end
     if !converged && strict
-        throw(ConvergenceError(:solve_fib, iters, residual, Float64(tol),
-                               "FIB did not converge within $max_iter iterations"))
+        throw(
+            ConvergenceError(
+                :solve_fib, iters, residual, Float64(tol),
+                "FIB did not converge within $max_iter iterations"
+            )
+        )
     end
     ub = b0 === nothing ? nothing : Float64(alpha_value(α, Float64.(b0)))
-    return AlphaVectorPolicy{Float64}(state_labels(pomdp), action_labels(pomdp), α,
-                                      collect(1:na), :fib, nothing, ub, nothing, nothing,
-                                      nothing, iters, converged)
+    return AlphaVectorPolicy{Float64}(
+        state_labels(pomdp), action_labels(pomdp), α,
+        collect(1:na), :fib, nothing, ub, nothing, nothing,
+        nothing, iters, converged
+    )
 end
 
 # ------------------------------------------------------------------------------
@@ -565,18 +619,18 @@ function _l1_min_distance(b::Vector{Float64}, B::Vector{Vector{Float64}})
     return best
 end
 
-function _seed_beliefs(ns::Int, b0::Union{Nothing,AbstractVector{<:Real}})
+function _seed_beliefs(ns::Int, b0::Union{Nothing, AbstractVector{<:Real}})
     B = Vector{Float64}[]
     if b0 !== nothing
         push!(B, Float64[Float64(x) for x in b0])
     end
     u = fill(1.0 / ns, ns)
-    _l1_min_distance(u, B) > 1e-9 && push!(B, u)
+    _l1_min_distance(u, B) > 1.0e-9 && push!(B, u)
     if ns <= 16
         for s in 1:ns
             e = zeros(Float64, ns)
             e[s] = 1.0
-            _l1_min_distance(e, B) > 1e-9 && push!(B, e)
+            _l1_min_distance(e, B) > 1.0e-9 && push!(B, e)
         end
     end
     return B
@@ -584,8 +638,10 @@ end
 
 # Stochastic Simulation with Exploratory Action (SSEA, Pineau et al. 2003): expand reachable
 # beliefs by adding farthest reachable successor in L1 distance from existing belief set.
-function _expand_beliefs_ssea!(B::Vector{Vector{Float64}}, kernels, target::Int,
-                               rng::AbstractRNG)
+function _expand_beliefs_ssea!(
+        B::Vector{Vector{Float64}}, kernels, target::Int,
+        rng::AbstractRNG
+    )
     na = length(kernels)
     no = length(kernels[1])
     while length(B) < target
@@ -595,12 +651,12 @@ function _expand_beliefs_ssea!(B::Vector{Vector{Float64}}, kernels, target::Int,
             length(B) >= target && break
             b = B[i]
             best_b = nothing
-            best_d = 1e-6
+            best_d = 1.0e-6
             for a in 1:na
                 # Sample or scan positive-probability observations
                 for o in 1:no
                     b_next, p = _fast_belief_update(kernels[a][o], b)
-                    p <= 1e-12 && continue
+                    p <= 1.0e-12 && continue
                     d = _l1_min_distance(b_next, B)
                     if d > best_d
                         best_d = d
@@ -620,13 +676,13 @@ function _expand_beliefs_ssea!(B::Vector{Vector{Float64}}, kernels, target::Int,
                 a = rand(rng, 1:na)
                 probs = Float64[sum(kernels[a][o] * b) for o in 1:no]
                 sp = sum(probs)
-                sp <= 1e-12 && break
+                sp <= 1.0e-12 && break
                 probs ./= sp
                 o = _sample_categorical(probs, rng)
                 b_next, p = _fast_belief_update(kernels[a][o], b)
-                p <= 1e-12 && break
+                p <= 1.0e-12 && break
                 b = b_next
-                if _l1_min_distance(b, B) > 1e-6
+                if _l1_min_distance(b, B) > 1.0e-6
                     push!(B, b)
                     added_any = true
                     break
@@ -692,9 +748,11 @@ function _point_backup_single(b::Vector{Float64}, R::Matrix{Float64}, prods, γ:
 end
 
 # Full PBVI synchronous backup over all beliefs in B.
-function _pbvi_backup_all(Γ::Matrix{Float64}, B::Vector{Vector{Float64}},
-                          R::Matrix{Float64},
-                          kernels, γ::Float64)
+function _pbvi_backup_all(
+        Γ::Matrix{Float64}, B::Vector{Vector{Float64}},
+        R::Matrix{Float64},
+        kernels, γ::Float64
+    )
     prods = _precompute_ao_products(Γ, kernels)
     ns = size(R, 2)
     nb = length(B)
@@ -717,7 +775,7 @@ function _exact_2d_backup(Γ::Matrix{Float64}, R::Matrix{Float64}, kernels, γ::
         sums = reshape(Float64[R[a, 1], R[a, 2]], 1, 2)
         for K in kernels[a]
             later = γ .* (Γ * K)
-            keep_l = _envelope_2d(later, 1e-12)
+            keep_l = _envelope_2d(later, 1.0e-12)
             later_env = later[keep_l, :]
             # Pairwise sum then prune to exact 2D upper envelope
             m1, m2 = size(sums, 1), size(later_env, 1)
@@ -728,14 +786,14 @@ function _exact_2d_backup(Γ::Matrix{Float64}, R::Matrix{Float64}, kernels, γ::
                 combined[idx, 1] = sums[i, 1] + later_env[j, 1]
                 combined[idx, 2] = sums[i, 2] + later_env[j, 2]
             end
-            keep_c = _envelope_2d(combined, 1e-12)
+            keep_c = _envelope_2d(combined, 1.0e-12)
             sums = combined[keep_c, :]
         end
         push!(blocks, sums)
         append!(tags, fill(a, size(sums, 1)))
     end
     all_rows = reduce(vcat, blocks)
-    keep = _envelope_2d(all_rows, 1e-12)
+    keep = _envelope_2d(all_rows, 1.0e-12)
     return all_rows[keep, :], tags[keep]
 end
 
@@ -754,12 +812,14 @@ Solve an [`EcologicalPOMDP`](@ref) by Point-Based Value Iteration (Pineau, Gordo
   `horizon` backward stages and stores every stage's α-vector set in `stage_vectors`. For
   two-state problems with `exact_2d = true`, uses exact 2D upper-envelope backups.
 """
-function solve_pbvi(pomdp::EcologicalPOMDP;
-                    b0::Union{Nothing,AbstractVector{<:Real}}=nothing,
-                    n_beliefs::Integer=64, max_iter::Integer=200,
-                    expansion_steps::Integer=4, tol::Real=1e-6,
-                    horizon::Union{Nothing,Integer}=pomdp.mdp.horizon,
-                    exact_2d::Bool=true, rng::AbstractRNG=Xoshiro(1))
+function solve_pbvi(
+        pomdp::EcologicalPOMDP;
+        b0::Union{Nothing, AbstractVector{<:Real}} = nothing,
+        n_beliefs::Integer = 64, max_iter::Integer = 200,
+        expansion_steps::Integer = 4, tol::Real = 1.0e-6,
+        horizon::Union{Nothing, Integer} = pomdp.mdp.horizon,
+        exact_2d::Bool = true, rng::AbstractRNG = Xoshiro(1)
+    )
     ns = n_states(pomdp)
     b0 !== nothing && _check_probability_vector(b0, ns, "b0", POMDPDomainError)
     n_beliefs >= 1 || throw(ArgumentError("n_beliefs must be at least 1, got $n_beliefs"))
@@ -775,7 +835,7 @@ function solve_pbvi(pomdp::EcologicalPOMDP;
         horizon >= 1 || throw(ArgumentError("horizon must be at least 1, got $horizon"))
         H = Int(horizon)
         if ns == 2 && exact_2d
-            stages = Vector{Tuple{Matrix{Float64},Vector{Int}}}(undef, H)
+            stages = Vector{Tuple{Matrix{Float64}, Vector{Int}}}(undef, H)
             Γ = zeros(Float64, 1, 2)
             acts = [1]
             for n in 1:H
@@ -783,15 +843,17 @@ function solve_pbvi(pomdp::EcologicalPOMDP;
                 stages[n] = (Γ, acts)
             end
             lb = b0_f === nothing ? nothing : Float64(alpha_value(Γ, b0_f))
-            return AlphaVectorPolicy{Float64}(state_labels(pomdp), action_labels(pomdp), Γ,
-                                              acts, :finite_horizon_exact, lb, lb,
-                                              lb === nothing ? nothing : 0.0, nothing,
-                                              stages,
-                                              H, true)
+            return AlphaVectorPolicy{Float64}(
+                state_labels(pomdp), action_labels(pomdp), Γ,
+                acts, :finite_horizon_exact, lb, lb,
+                lb === nothing ? nothing : 0.0, nothing,
+                stages,
+                H, true
+            )
         end
         B = _seed_beliefs(ns, b0_f)
         _expand_beliefs_ssea!(B, kernels, Int(n_beliefs), rng)
-        stages = Vector{Tuple{Matrix{Float64},Vector{Int}}}(undef, H)
+        stages = Vector{Tuple{Matrix{Float64}, Vector{Int}}}(undef, H)
         Γ = zeros(Float64, 1, ns)
         acts = [1]
         for n in 1:H
@@ -799,10 +861,12 @@ function solve_pbvi(pomdp::EcologicalPOMDP;
             stages[n] = (Γ, acts)
         end
         lb = b0_f === nothing ? nothing : Float64(alpha_value(Γ, b0_f))
-        return AlphaVectorPolicy{Float64}(state_labels(pomdp), action_labels(pomdp), Γ,
-                                          acts,
-                                          :finite_horizon_pbvi, lb, nothing, nothing, B,
-                                          stages, H, true)
+        return AlphaVectorPolicy{Float64}(
+            state_labels(pomdp), action_labels(pomdp), Γ,
+            acts,
+            :finite_horizon_pbvi, lb, nothing, nothing, B,
+            stages, H, true
+        )
     end
 
     # Infinite-horizon PBVI
@@ -815,8 +879,10 @@ function solve_pbvi(pomdp::EcologicalPOMDP;
     total_iters = 0
     converged = false
     for round in 1:exp_rounds
-        target = min(Int(n_beliefs),
-                     max(length(B), ceil(Int, Int(n_beliefs) * round / exp_rounds)))
+        target = min(
+            Int(n_beliefs),
+            max(length(B), ceil(Int, Int(n_beliefs) * round / exp_rounds))
+        )
         _expand_beliefs_ssea!(B, kernels, target, rng)
         prev_vals = Float64[alpha_value(Γ, b) for b in B]
         for _ in 1:iters_per_round
@@ -836,9 +902,11 @@ function solve_pbvi(pomdp::EcologicalPOMDP;
         total_iters >= max_iter && break
     end
     lb = b0_f === nothing ? nothing : Float64(alpha_value(Γ, b0_f))
-    return AlphaVectorPolicy{Float64}(state_labels(pomdp), action_labels(pomdp), Γ, acts,
-                                      :pbvi, lb, nothing, nothing, B, nothing, total_iters,
-                                      converged)
+    return AlphaVectorPolicy{Float64}(
+        state_labels(pomdp), action_labels(pomdp), Γ, acts,
+        :pbvi, lb, nothing, nothing, B, nothing, total_iters,
+        converged
+    )
 end
 
 """
@@ -851,10 +919,12 @@ point-based value iteration (Spaan & Vlassis 2005).
 Samples a reachable belief set `B` and updates only unimproved beliefs at each sweep,
 guaranteeing monotonic lower-bound improvement `V_{k+1}(b) ≥ V_k(b)` for every `b ∈ B`.
 """
-function solve_perseus(pomdp::EcologicalPOMDP;
-                       b0::Union{Nothing,AbstractVector{<:Real}}=nothing,
-                       n_beliefs::Integer=128, max_iter::Integer=300, tol::Real=1e-6,
-                       rng::AbstractRNG=Xoshiro(1))
+function solve_perseus(
+        pomdp::EcologicalPOMDP;
+        b0::Union{Nothing, AbstractVector{<:Real}} = nothing,
+        n_beliefs::Integer = 128, max_iter::Integer = 300, tol::Real = 1.0e-6,
+        rng::AbstractRNG = Xoshiro(1)
+    )
     ns = n_states(pomdp)
     b0 !== nothing && _check_probability_vector(b0, ns, "b0", POMDPDomainError)
     γ = Float64(pomdp.mdp.discount)
@@ -884,7 +954,7 @@ function solve_perseus(pomdp::EcologicalPOMDP;
             bi = unimproved[pick_pos]
             b = B[bi]
             vec, act, val = _point_backup_single(b, R, prods, γ)
-            if val + 1e-12 < old_vals[bi]
+            if val + 1.0e-12 < old_vals[bi]
                 # Keep the best vector from Γ at b so V_{k+1}(b) >= V_k(b)
                 best_old = argmax(Γ * b)
                 vec = Vector{Float64}(Γ[best_old, :])
@@ -896,7 +966,7 @@ function solve_perseus(pomdp::EcologicalPOMDP;
             for idx in unimproved
                 v = dot(vec, B[idx])
                 v > new_vals[idx] && (new_vals[idx] = v)
-                if new_vals[idx] + 1e-12 < old_vals[idx]
+                if new_vals[idx] + 1.0e-12 < old_vals[idx]
                     push!(still, idx)
                 end
             end
@@ -914,9 +984,11 @@ function solve_perseus(pomdp::EcologicalPOMDP;
         end
     end
     lb = b0_f === nothing ? nothing : Float64(alpha_value(Γ, b0_f))
-    return AlphaVectorPolicy{Float64}(state_labels(pomdp), action_labels(pomdp), Γ, acts,
-                                      :perseus, lb, nothing, nothing, B, nothing, iters,
-                                      converged)
+    return AlphaVectorPolicy{Float64}(
+        state_labels(pomdp), action_labels(pomdp), Γ, acts,
+        :perseus, lb, nothing, nothing, B, nothing, iters,
+        converged
+    )
 end
 
 # ------------------------------------------------------------------------------
@@ -942,12 +1014,12 @@ function _sawtooth_eval(u::_SawtoothUpperBound, b::Vector{Float64})
     gaps = u.gaps
     @inbounds for i in eachindex(pts)
         gap = gaps[i]
-        gap >= -1e-14 && continue
+        gap >= -1.0e-14 && continue
         q = pts[i]
         share = Inf
         for s in 1:ns
             qs = q[s]
-            qs <= 1e-15 && continue
+            qs <= 1.0e-15 && continue
             r = b[s] / qs
             r < share && (share = r)
         end
@@ -959,19 +1031,21 @@ function _sawtooth_eval(u::_SawtoothUpperBound, b::Vector{Float64})
     return bound
 end
 
-function _sawtooth_update!(u::_SawtoothUpperBound, b::Vector{Float64}, new_val::Float64,
-                           max_points::Int)
+function _sawtooth_update!(
+        u::_SawtoothUpperBound, b::Vector{Float64}, new_val::Float64,
+        max_points::Int
+    )
     ns = length(b)
     # Check if b is a simplex corner
     corner_s = 0
     for s in 1:ns
-        if b[s] > 1.0 - 1e-12
+        if b[s] > 1.0 - 1.0e-12
             corner_s = s
             break
         end
     end
     if corner_s != 0
-        if new_val < u.corners[corner_s] - 1e-12
+        if new_val < u.corners[corner_s] - 1.0e-12
             u.corners[corner_s] = new_val
             for i in eachindex(u.points)
                 u.gaps[i] = min(0.0, u.values[i] - dot(u.points[i], u.corners))
@@ -981,7 +1055,7 @@ function _sawtooth_update!(u::_SawtoothUpperBound, b::Vector{Float64}, new_val::
     end
     plane = dot(b, u.corners)
     gap = new_val - plane
-    gap >= -1e-12 && return nothing
+    gap >= -1.0e-12 && return nothing
     # Replace an existing nearby point if one exists
     for i in eachindex(u.points)
         d = 0.0
@@ -989,7 +1063,7 @@ function _sawtooth_update!(u::_SawtoothUpperBound, b::Vector{Float64}, new_val::
         @inbounds for s in 1:ns
             d += abs(b[s] - q[s])
         end
-        if d < 1e-6
+        if d < 1.0e-6
             if new_val < u.values[i]
                 u.values[i] = new_val
                 u.gaps[i] = min(0.0, new_val - plane)
@@ -1013,8 +1087,10 @@ function _sawtooth_update!(u::_SawtoothUpperBound, b::Vector{Float64}, new_val::
     return nothing
 end
 
-function _sarsop_upper_q(u::_SawtoothUpperBound, b::Vector{Float64}, R::Matrix{Float64},
-                         kernels, γ::Float64, a::Int)
+function _sarsop_upper_q(
+        u::_SawtoothUpperBound, b::Vector{Float64}, R::Matrix{Float64},
+        kernels, γ::Float64, a::Int
+    )
     ns = length(b)
     no = length(kernels[a])
     q = 0.0
@@ -1023,14 +1099,16 @@ function _sarsop_upper_q(u::_SawtoothUpperBound, b::Vector{Float64}, R::Matrix{F
     end
     for o in 1:no
         b_next, p = _fast_belief_update(kernels[a][o], b)
-        p <= 1e-15 && continue
+        p <= 1.0e-15 && continue
         q += γ * p * _sawtooth_eval(u, b_next)
     end
     return q
 end
 
-function _sarsop_upper_backup!(u::_SawtoothUpperBound, b::Vector{Float64},
-                               R::Matrix{Float64}, kernels, γ::Float64, max_points::Int)
+function _sarsop_upper_backup!(
+        u::_SawtoothUpperBound, b::Vector{Float64},
+        R::Matrix{Float64}, kernels, γ::Float64, max_points::Int
+    )
     na = size(R, 1)
     best_q = -Inf
     best_a = 1
@@ -1045,8 +1123,10 @@ function _sarsop_upper_backup!(u::_SawtoothUpperBound, b::Vector{Float64},
     return best_q, best_a
 end
 
-function _sarsop_lower_backup(Γ::Matrix{Float64}, acts::Vector{Int}, b::Vector{Float64},
-                              R::Matrix{Float64}, kernels, γ::Float64)
+function _sarsop_lower_backup(
+        Γ::Matrix{Float64}, acts::Vector{Int}, b::Vector{Float64},
+        R::Matrix{Float64}, kernels, γ::Float64
+    )
     na, ns = size(R)
     no = length(kernels[1])
     best_vec = Vector{Float64}(undef, ns)
@@ -1061,7 +1141,7 @@ function _sarsop_lower_backup(Γ::Matrix{Float64}, acts::Vector{Int}, b::Vector{
             K = kernels[a][o]
             w = K * b
             p = sum(w)
-            p <= 1e-15 && continue
+            p <= 1.0e-15 && continue
             # Best alpha vector at w = K * b
             bi = 1
             bv = dot(view(Γ, 1, :), w)
@@ -1090,7 +1170,7 @@ function _sarsop_lower_backup(Γ::Matrix{Float64}, acts::Vector{Int}, b::Vector{
         end
     end
     cur_val = alpha_value(Γ, b)
-    if best_val > cur_val + 1e-12
+    if best_val > cur_val + 1.0e-12
         Γ_new = vcat(Γ, reshape(best_vec, 1, ns))
         acts_new = vcat(acts, best_act)
         return Γ_new, acts_new, best_val, true
@@ -1114,9 +1194,11 @@ sampling optimistic high-uncertainty paths from `b0` and backing up both bounds 
 Always guarantees:
 `lower_bound ≤ V*(b0) ≤ upper_bound ≤ V_FIB(b0) ≤ V_QMDP(b0) ≤ V_perfect(b0)`.
 """
-function solve_sarsop(pomdp::EcologicalPOMDP, b0::AbstractVector{<:Real}; tol::Real=1e-3,
-                      max_iter::Integer=500, max_nodes::Integer=1_500,
-                      max_depth::Integer=60, rng::AbstractRNG=Xoshiro(1))
+function solve_sarsop(
+        pomdp::EcologicalPOMDP, b0::AbstractVector{<:Real}; tol::Real = 1.0e-3,
+        max_iter::Integer = 500, max_nodes::Integer = 1_500,
+        max_depth::Integer = 60, rng::AbstractRNG = Xoshiro(1)
+    )
     ns = n_states(pomdp)
     _check_probability_vector(b0, ns, "b0", POMDPDomainError)
     γ = Float64(pomdp.mdp.discount)
@@ -1130,10 +1212,12 @@ function solve_sarsop(pomdp::EcologicalPOMDP, b0::AbstractVector{<:Real}; tol::R
 
     # Certified lower bound Γ and certified FIB upper bound
     Γ, acts = _initial_lower_alphas(pomdp)
-    fib = solve_fib(pomdp; tol=min(Float64(tol) * 1e-2, 1e-9), b0=b0_f)
+    fib = solve_fib(pomdp; tol = min(Float64(tol) * 1.0e-2, 1.0e-9), b0 = b0_f)
     corners = Float64[maximum(view(fib.vectors, :, s)) for s in 1:ns]
-    saw = _SawtoothUpperBound(corners, copy(fib.vectors), Vector{Float64}[], Float64[],
-                              Float64[])
+    saw = _SawtoothUpperBound(
+        corners, copy(fib.vectors), Vector{Float64}[], Float64[],
+        Float64[]
+    )
 
     # Initial warm-up sweep on corners (when moderate state space) & b0
     if ns <= 32
@@ -1172,27 +1256,25 @@ function solve_sarsop(pomdp::EcologicalPOMDP, b0::AbstractVector{<:Real}; tol::R
         for depth in 1:max_depth
             _, a_opt = _sarsop_upper_backup!(saw, b, R, kernels, γ, Int(max_nodes))
             disc *= γ
-            disc < 1e-9 && break
+            disc < 1.0e-9 && break
             # Choose observation maximising weighted excess uncertainty
-            best_o = 0
             best_score = 0.0
             best_next = nothing
             for o in 1:no
                 b_next, p = _fast_belief_update(kernels[a_opt][o], b)
-                p <= 1e-14 && continue
+                p <= 1.0e-14 && continue
                 w_gap = _sawtooth_eval(saw, b_next) - alpha_value(Γ, b_next)
                 excess = w_gap - Float64(tol) / (2.0 * disc)
                 score = p * excess
                 if score > best_score
                     best_score = score
-                    best_o = o
                     best_next = b_next
                 end
             end
-            best_o == 0 && break
+            best_next === nothing && break
             b = best_next
             push!(path, b)
-            if length(visited_set) < max_nodes && _l1_min_distance(b, visited_set) > 1e-5
+            if length(visited_set) < max_nodes && _l1_min_distance(b, visited_set) > 1.0e-5
                 push!(visited_set, copy(b))
             end
         end
@@ -1214,9 +1296,11 @@ function solve_sarsop(pomdp::EcologicalPOMDP, b0::AbstractVector{<:Real}; tol::R
     lb = alpha_value(Γ, b0_f)
     ub = max(lb, _sawtooth_eval(saw, b0_f))
     gap = max(0.0, ub - lb)
-    return AlphaVectorPolicy{Float64}(state_labels(pomdp), action_labels(pomdp), Γ, acts,
-                                      :sarsop, lb, ub, gap, visited_set, nothing, iters,
-                                      gap <= tol)
+    return AlphaVectorPolicy{Float64}(
+        state_labels(pomdp), action_labels(pomdp), Γ, acts,
+        :sarsop, lb, ub, gap, visited_set, nothing, iters,
+        gap <= tol
+    )
 end
 
 # ------------------------------------------------------------------------------
@@ -1234,9 +1318,11 @@ fixed vector of action labels/indices, or a callable `policy(b, t)`).
 If `initial_state` is omitted, the true initial state is sampled from `b0`. Returns
 `(; states, actions, observations, beliefs, rewards, discounted_return, total_return)`.
 """
-function simulate_pomdp(pomdp::EcologicalPOMDP, policy, b0::AbstractVector{<:Real};
-                        horizon::Integer, initial_state=nothing,
-                        rng::AbstractRNG=Xoshiro(1))
+function simulate_pomdp(
+        pomdp::EcologicalPOMDP, policy, b0::AbstractVector{<:Real};
+        horizon::Integer, initial_state = nothing,
+        rng::AbstractRNG = Xoshiro(1)
+    )
     ns = n_states(pomdp)
     _check_probability_vector(b0, ns, "b0", POMDPDomainError)
     horizon >= 1 || throw(ArgumentError("horizon must be at least 1, got $horizon"))
@@ -1261,16 +1347,20 @@ function simulate_pomdp(pomdp::EcologicalPOMDP, policy, b0::AbstractVector{<:Rea
     for t in 1:H
         rem = H - t + 1
         a = if policy isa AlphaVectorPolicy
-            _alpha_best_action_index(policy, b;
-                                     remaining=policy.stage_vectors === nothing ? nothing :
-                                               min(rem, length(policy.stage_vectors)))
+            _alpha_best_action_index(
+                policy, b;
+                remaining = policy.stage_vectors === nothing ? nothing :
+                    min(rem, length(policy.stage_vectors))
+            )
         elseif policy isa MDPPolicy
             policy.policy[argmax(b)]
         elseif policy isa AbstractVector{<:Integer}
             Int(policy[min(t, length(policy))])
         elseif policy isa AbstractVector{Symbol}
-            _resolve_index(pomdp.mdp.actions, policy[min(t, length(policy))], "action",
-                           POMDPDomainError)
+            _resolve_index(
+                pomdp.mdp.actions, policy[min(t, length(policy))], "action",
+                POMDPDomainError
+            )
         else
             _resolve_index(pomdp.mdp.actions, policy(b, t), "action", POMDPDomainError)
         end
@@ -1290,8 +1380,10 @@ function simulate_pomdp(pomdp::EcologicalPOMDP, policy, b0::AbstractVector{<:Rea
         states[t + 1] = pomdp.mdp.states[s]
         beliefs[t + 1] = copy(b)
     end
-    return (; states, actions, observations, beliefs, rewards, discounted_return=disc_ret,
-            total_return=tot_ret)
+    return (;
+        states, actions, observations, beliefs, rewards, discounted_return = disc_ret,
+        total_return = tot_ret,
+    )
 end
 
 """
@@ -1321,13 +1413,13 @@ struct AdaptiveValueDecomposition
     passive::Float64
     active::Float64
     active_upper::Float64
-    fib_upper::Union{Nothing,Float64}
-    qmdp_upper::Union{Nothing,Float64}
+    fib_upper::Union{Nothing, Float64}
+    qmdp_upper::Union{Nothing, Float64}
     perfect::Float64
     value_of_learning::Float64
     value_of_probing::Float64
     evpi::Float64
-    horizon::Union{Nothing,Int}
+    horizon::Union{Nothing, Int}
     discount::Float64
     active_policy::AlphaVectorPolicy{Float64}
     open_loop_policy::AlphaVectorPolicy{Float64}
@@ -1337,24 +1429,26 @@ end
 function _open_loop_pomdp(pomdp::EcologicalPOMDP{T}) where {T}
     ns = n_states(pomdp)
     O_triv = ones(T, 1, ns)
-    return EcologicalPOMDP(pomdp.mdp, [:none], O_triv; signal_of=pomdp.signal_of)
+    return EcologicalPOMDP(pomdp.mdp, [:none], O_triv; signal_of = pomdp.signal_of)
 end
 
 # Exact memoised evaluation of a fixed-action belief policy over a finite horizon H.
-function _eval_policy_finite!(memo::Dict{Tuple{Int,Vector{Float64}},Float64},
-                              R::Matrix{Float64}, kernels, γ::Float64,
-                              pol::AlphaVectorPolicy{Float64}, n::Int, b::Vector{Float64})
+function _eval_policy_finite!(
+        memo::Dict{Tuple{Int, Vector{Float64}}, Float64},
+        R::Matrix{Float64}, kernels, γ::Float64,
+        pol::AlphaVectorPolicy{Float64}, n::Int, b::Vector{Float64}
+    )
     n == 0 && return 0.0
-    key = (n, round.(b; sigdigits=10))
+    key = (n, round.(b; sigdigits = 10))
     found = get(memo, key, nothing)
     found === nothing || return found
     rem = pol.stage_vectors === nothing ? nothing : min(n, length(pol.stage_vectors))
-    a = _alpha_best_action_index(pol, b; remaining=rem)
+    a = _alpha_best_action_index(pol, b; remaining = rem)
     v = dot(view(R, a, :), b)
     if n > 1
         for K in kernels[a]
             b_next, p = _fast_belief_update(K, b)
-            p <= 1e-14 && continue
+            p <= 1.0e-14 && continue
             v += γ * p * _eval_policy_finite!(memo, R, kernels, γ, pol, n - 1, b_next)
         end
     end
@@ -1365,8 +1459,10 @@ end
 # Infinite-horizon evaluation of a passive α-vector policy π_OL using Bellman policy iteration
 # on a reachable belief set B (with α-vector backup locked to action π_OL(b) at each b ∈ B,
 # initialized at Γ_OL so V_passive(b) >= V_OL(b) monotonically by Jensen's inequality!).
-function _eval_passive_infinite(pomdp::EcologicalPOMDP, ol_pol::AlphaVectorPolicy{Float64},
-                                b0::Vector{Float64}, tol::Float64, rng::AbstractRNG)
+function _eval_passive_infinite(
+        pomdp::EcologicalPOMDP, ol_pol::AlphaVectorPolicy{Float64},
+        b0::Vector{Float64}, tol::Float64, rng::AbstractRNG
+    )
     R = Matrix{Float64}(pomdp.mdp.rewards)
     γ = Float64(pomdp.mdp.discount)
     kernels = _ao_kernels_float(pomdp)
@@ -1419,10 +1515,12 @@ Decompose the value of managing `pomdp` from initial belief `b0` into four regim
   Bayesian belief updating for `passive`, and solves the active POMDP with `solver`
   (`:sarsop`, `:pbvi`, or `:perseus`) together with FIB and QMDP upper bounds.
 """
-function adaptive_value_decomposition(pomdp::EcologicalPOMDP, b0::AbstractVector{<:Real};
-                                      horizon::Union{Nothing,Integer}=pomdp.mdp.horizon,
-                                      tol::Real=1e-3, solver::Symbol=:sarsop,
-                                      n_beliefs::Integer=64, rng::AbstractRNG=Xoshiro(1))
+function adaptive_value_decomposition(
+        pomdp::EcologicalPOMDP, b0::AbstractVector{<:Real};
+        horizon::Union{Nothing, Integer} = pomdp.mdp.horizon,
+        tol::Real = 1.0e-3, solver::Symbol = :sarsop,
+        n_beliefs::Integer = 64, rng::AbstractRNG = Xoshiro(1)
+    )
     ns = n_states(pomdp)
     _check_probability_vector(b0, ns, "b0", POMDPDomainError)
     b0_f = Float64[Float64(x) for x in b0]
@@ -1431,75 +1529,94 @@ function adaptive_value_decomposition(pomdp::EcologicalPOMDP, b0::AbstractVector
 
     if horizon !== nothing
         H = Int(horizon)
-        mdp_fh = finite_horizon_mdp(pomdp.mdp; horizon=H)
+        mdp_fh = finite_horizon_mdp(pomdp.mdp; horizon = H)
         perfect = dot(b0_f, Float64.(view(mdp_fh.values, 1, :)))
-        ol_pol = solve_pbvi(ol_pomdp; b0=b0_f, horizon=H, n_beliefs=n_beliefs,
-                            exact_2d=true,
-                            rng)
-        fixed_plan = Float64(alpha_value(ol_pol, b0_f; remaining=H))
-        act_pol = solve_pbvi(pomdp; b0=b0_f, horizon=H, n_beliefs=n_beliefs, exact_2d=true,
-                             rng)
-        active = Float64(alpha_value(act_pol, b0_f; remaining=H))
+        ol_pol = solve_pbvi(
+            ol_pomdp; b0 = b0_f, horizon = H, n_beliefs = n_beliefs,
+            exact_2d = true,
+            rng
+        )
+        fixed_plan = Float64(alpha_value(ol_pol, b0_f; remaining = H))
+        act_pol = solve_pbvi(
+            pomdp; b0 = b0_f, horizon = H, n_beliefs = n_beliefs, exact_2d = true,
+            rng
+        )
+        active = Float64(alpha_value(act_pol, b0_f; remaining = H))
         active_upper = act_pol.upper_bound === nothing ? perfect : act_pol.upper_bound
         R = Matrix{Float64}(pomdp.mdp.rewards)
         kernels = _ao_kernels_float(pomdp)
         passive = if H <= 15
-            memo = Dict{Tuple{Int,Vector{Float64}},Float64}()
+            memo = Dict{Tuple{Int, Vector{Float64}}, Float64}()
             _eval_policy_finite!(memo, R, kernels, γ, ol_pol, H, b0_f)
         else
             # Monte Carlo expectation under passive policy clamped within [fixed_plan, active]
             n_mc = 400
             acc = 0.0
             for _ in 1:n_mc
-                sim = simulate_pomdp(pomdp, ol_pol, b0_f; horizon=H, rng)
+                sim = simulate_pomdp(pomdp, ol_pol, b0_f; horizon = H, rng)
                 acc += sim.discounted_return
             end
             clamp(acc / n_mc, fixed_plan, active)
         end
         active = max(active, passive)
-        return AdaptiveValueDecomposition(fixed_plan, passive, active,
-                                          max(active, active_upper), nothing, nothing,
-                                          perfect, active - fixed_plan, active - passive,
-                                          perfect - fixed_plan, H, γ, act_pol, ol_pol)
+        return AdaptiveValueDecomposition(
+            fixed_plan, passive, active,
+            max(active, active_upper), nothing, nothing,
+            perfect, active - fixed_plan, active - passive,
+            perfect - fixed_plan, H, γ, act_pol, ol_pol
+        )
     end
 
     γ < 1.0 ||
         throw(POMDPDomainError("infinite-horizon adaptive_value_decomposition requires discount < 1"))
-    mdp_pol = value_iteration(pomdp.mdp; tol=min(Float64(tol) * 1e-4, 1e-10))
+    mdp_pol = value_iteration(pomdp.mdp; tol = min(Float64(tol) * 1.0e-4, 1.0e-10))
     perfect = dot(b0_f, Float64.(mdp_pol.values))
-    qmdp = solve_qmdp(pomdp; b0=b0_f)
-    fib = solve_fib(pomdp; b0=b0_f)
-    ol_pol = solve_sarsop(ol_pomdp, b0_f; tol=min(Float64(tol), 1e-4), max_iter=300, rng)
+    qmdp = solve_qmdp(pomdp; b0 = b0_f)
+    fib = solve_fib(pomdp; b0 = b0_f)
+    ol_pol = solve_sarsop(ol_pomdp, b0_f; tol = min(Float64(tol), 1.0e-4), max_iter = 300, rng)
     fixed_plan = Float64(alpha_value(ol_pol, b0_f))
-    passive_val, passive_Γ, passive_acts = _eval_passive_infinite(pomdp, ol_pol, b0_f,
-                                                                  Float64(tol), rng)
+    passive_val, passive_Γ, passive_acts = _eval_passive_infinite(
+        pomdp, ol_pol, b0_f,
+        Float64(tol), rng
+    )
     passive = max(fixed_plan, passive_val)
 
     act_pol = if solver === :sarsop
-        solve_sarsop(pomdp, b0_f; tol=Float64(tol), rng)
+        solve_sarsop(pomdp, b0_f; tol = Float64(tol), rng)
     elseif solver === :pbvi
-        solve_pbvi(pomdp; b0=b0_f, n_beliefs=n_beliefs, tol=Float64(tol), rng)
+        solve_pbvi(pomdp; b0 = b0_f, n_beliefs = n_beliefs, tol = Float64(tol), rng)
     elseif solver === :perseus
-        solve_perseus(pomdp; b0=b0_f, n_beliefs=n_beliefs, tol=Float64(tol), rng)
+        solve_perseus(pomdp; b0 = b0_f, n_beliefs = n_beliefs, tol = Float64(tol), rng)
     else
         throw(ArgumentError("solver must be :sarsop, :pbvi, or :perseus, got :$solver"))
     end
     # Ensure active α-vector set dominates passive α-vectors (valid lower bound union)
-    merged_Γ, merged_acts = prune_alpha_vectors(vcat(act_pol.vectors, passive_Γ),
-                                                vcat(act_pol.vector_actions, passive_acts))
+    merged_Γ, merged_acts = prune_alpha_vectors(
+        vcat(act_pol.vectors, passive_Γ),
+        vcat(act_pol.vector_actions, passive_acts)
+    )
     active = max(passive, alpha_value(merged_Γ, b0_f))
-    ub = act_pol.upper_bound === nothing ? Float64(fib.upper_bound) :
-         min(act_pol.upper_bound, Float64(fib.upper_bound))
+    fib_ub_raw = fib.upper_bound
+    fib_ub = fib_ub_raw === nothing ? Float64(alpha_value(fib, b0_f)) : Float64(fib_ub_raw)
+    qmdp_ub_raw = qmdp.upper_bound
+    qmdp_ub = qmdp_ub_raw === nothing ? Float64(alpha_value(qmdp, b0_f)) :
+        Float64(qmdp_ub_raw)
+    act_ub = act_pol.upper_bound
+    ub = act_ub === nothing ? fib_ub : min(Float64(act_ub), fib_ub)
     ub = max(active, ub)
-    merged_pol = AlphaVectorPolicy{Float64}(copy(act_pol.states), copy(act_pol.actions),
-                                            merged_Γ, merged_acts, act_pol.method, active,
-                                            ub,
-                                            max(0.0, ub - active), act_pol.belief_points,
-                                            nothing, act_pol.iterations, act_pol.converged)
-    return AdaptiveValueDecomposition(fixed_plan, passive, active, ub,
-                                      Float64(fib.upper_bound), Float64(qmdp.upper_bound),
-                                      perfect, active - fixed_plan, active - passive,
-                                      perfect - fixed_plan, nothing, γ, merged_pol, ol_pol)
+    merged_pol = AlphaVectorPolicy{Float64}(
+        copy(act_pol.states), copy(act_pol.actions),
+        merged_Γ, merged_acts, act_pol.method, active,
+        ub,
+        max(0.0, ub - active), act_pol.belief_points,
+        nothing, act_pol.iterations, act_pol.converged
+    )
+    return AdaptiveValueDecomposition(
+        fixed_plan, passive, active, ub,
+        fib_ub, qmdp_ub,
+        perfect, active - fixed_plan, active - passive,
+        perfect - fixed_plan, nothing, γ, merged_pol, ol_pol
+    )
 end
 
 # ------------------------------------------------------------------------------
@@ -1526,7 +1643,7 @@ hypothesis `m ∈ M` is stationary and physical state `x` evolves under `T^{(m)}
 - Optionally supply `observation_kernels` (shared across models or per-model) to handle
   simultaneous structural uncertainty and partial observability of the physical state.
 """
-struct AdaptiveModelPOMDP{T<:Real}
+struct AdaptiveModelPOMDP{T <: Real}
     model_names::Vector{Symbol}
     models::Vector{EcologicalMDP{T}}
     physical_states::Vector{Symbol}
@@ -1534,11 +1651,13 @@ struct AdaptiveModelPOMDP{T<:Real}
     pomdp::EcologicalPOMDP{T}
 end
 
-function AdaptiveModelPOMDP(model_names::AbstractVector,
-                            models::AbstractVector{<:EcologicalMDP};
-                            observation_kernels=nothing,
-                            observations::Union{Nothing,AbstractVector}=nothing,
-                            signal_of::Symbol=:next)
+function AdaptiveModelPOMDP(
+        model_names::AbstractVector,
+        models::AbstractVector{<:EcologicalMDP};
+        observation_kernels = nothing,
+        observations::Union{Nothing, AbstractVector} = nothing,
+        signal_of::Symbol = :next
+    )
     mnames = _check_unique_labels(model_names, "model_names", POMDPDomainError)
     length(mnames) == length(models) ||
         throw(POMDPDomainError("number of model_names ($(length(mnames))) != number of models ($(length(models)))"))
@@ -1608,20 +1727,34 @@ function AdaptiveModelPOMDP(model_names::AbstractVector,
         end
         ol, jO
     end
-    models_t = EcologicalMDP{T}[EcologicalMDP{T}(copy(m.states), copy(m.actions),
-                                                 Matrix{T}[Matrix{T}(Tm)
-                                                           for Tm in m.transitions],
-                                                 Matrix{T}(m.rewards), T(m.discount),
-                                                 m.horizon, m.baseline) for m in models]
-    pomdp = EcologicalPOMDP(joint_states, copy(ref.actions), obs_labels, joint_T, joint_O,
-                            joint_R; discount=T(ref.discount), horizon=ref.horizon,
-                            baseline=ref.baseline, signal_of)
-    return AdaptiveModelPOMDP{T}(mnames, models_t, copy(ref.states), copy(ref.actions),
-                                 pomdp)
+    models_t = EcologicalMDP{T}[
+        EcologicalMDP{T}(
+            copy(m.states), copy(m.actions),
+            Matrix{T}[
+                Matrix{T}(Tm)
+                    for Tm in m.transitions
+            ],
+            Matrix{T}(m.rewards), T(m.discount),
+            m.horizon, m.baseline
+        ) for m in models
+    ]
+    pomdp = EcologicalPOMDP(
+        joint_states, copy(ref.actions), obs_labels, joint_T, joint_O,
+        joint_R; discount = T(ref.discount), horizon = ref.horizon,
+        baseline = ref.baseline, signal_of
+    )
+    return AdaptiveModelPOMDP{T}(
+        mnames, models_t, copy(ref.states), copy(ref.actions),
+        pomdp
+    )
 end
 
-function AdaptiveModelPOMDP(named_models::Union{NamedTuple,AbstractDict,
-                                                AbstractVector{<:Pair}}; kwargs...)
+function AdaptiveModelPOMDP(
+        named_models::Union{
+            NamedTuple, AbstractDict,
+            AbstractVector{<:Pair},
+        }; kwargs...
+    )
     mnames = Symbol[Symbol(k) for (k, _) in _named_pairs(named_models)]
     ms = EcologicalMDP[v for (_, v) in _named_pairs(named_models)]
     return AdaptiveModelPOMDP(mnames, ms; kwargs...)
@@ -1638,14 +1771,18 @@ action_labels(am::AdaptiveModelPOMDP) = action_labels(am.pomdp)
 Construct the joint belief vector over `X × M` from a physical state (index, `Symbol`, or
 distribution over physical states) and a probability vector `model_weights` over models.
 """
-function joint_belief(am::AdaptiveModelPOMDP, physical_state,
-                      model_weights::AbstractVector{<:Real})
+function joint_belief(
+        am::AdaptiveModelPOMDP, physical_state,
+        model_weights::AbstractVector{<:Real}
+    )
     nx = length(am.physical_states)
     nm = length(am.models)
     _check_probability_vector(model_weights, nm, "model_weights", POMDPDomainError)
-    px = if physical_state isa Union{Integer,Symbol}
-        xi = _resolve_index(am.physical_states, physical_state, "physical state",
-                            POMDPDomainError)
+    px = if physical_state isa Union{Integer, Symbol}
+        xi = _resolve_index(
+            am.physical_states, physical_state, "physical state",
+            POMDPDomainError
+        )
         v = zeros(Float64, nx)
         v[xi] = 1.0
         v
@@ -1722,7 +1859,7 @@ future, and returns the action optimal at the current physical state (or expecte
 action under uncertain physical state). Callable directly as `pol(b, t)` and accepted by
 [`simulate_pomdp`](@ref).
 """
-struct PassiveAdaptivePolicy{T<:Real}
+struct PassiveAdaptivePolicy{T <: Real}
     am::AdaptiveModelPOMDP{T}
     tol::Float64
     max_iter::Int
@@ -1743,16 +1880,18 @@ function _averaged_mdp(am::AdaptiveModelPOMDP{T}, w::Vector{Float64}) where {T}
             Ts[a] .+= wm .* am.models[m].transitions[a]
         end
     end
-    return EcologicalMDP(am.physical_states, am.actions, Ts, R;
-                         discount=Float64(am.models[1].discount),
-                         horizon=am.models[1].horizon, baseline=am.models[1].baseline)
+    return EcologicalMDP(
+        am.physical_states, am.actions, Ts, R;
+        discount = Float64(am.models[1].discount),
+        horizon = am.models[1].horizon, baseline = am.models[1].baseline
+    )
 end
 
-function (pol::PassiveAdaptivePolicy)(b::AbstractVector{<:Real}, t::Integer=1)
+function (pol::PassiveAdaptivePolicy)(b::AbstractVector{<:Real}, t::Integer = 1)
     w = belief_over_models(pol.am, b)
     px = belief_over_physical_states(pol.am, b)
     avg_mdp = _averaged_mdp(pol.am, w)
-    sol = value_iteration(avg_mdp; tol=pol.tol, max_iter=pol.max_iter)
+    sol = value_iteration(avg_mdp; tol = pol.tol, max_iter = pol.max_iter)
     scores = sol.q_values * px
     return pol.am.actions[argmax(scores)]
 end
@@ -1765,8 +1904,10 @@ Build the Williams (2011) passive adaptive management controller for `am`. The r
 object is callable as `policy(b, t) -> Symbol` and plugs directly into
 [`simulate_pomdp`](@ref).
 """
-function passive_adaptive_policy(am::AdaptiveModelPOMDP{T}; tol::Real=1e-8,
-                                 max_iter::Integer=5_000) where {T}
+function passive_adaptive_policy(
+        am::AdaptiveModelPOMDP{T}; tol::Real = 1.0e-8,
+        max_iter::Integer = 5_000
+    ) where {T}
     mpols = MDPPolicy{Float64}[value_iteration(m; tol, max_iter) for m in am.models]
     return PassiveAdaptivePolicy{T}(am, Float64(tol), Int(max_iter), mpols)
 end
@@ -1779,10 +1920,12 @@ end
 Compute an active (dual-control) adaptive policy for `am` by solving its lifted joint POMDP
 over `X × M` with `solver` (`:pbvi`, `:perseus`, or `:sarsop`).
 """
-function active_adaptive_policy(am::AdaptiveModelPOMDP;
-                                b0::Union{Nothing,AbstractVector{<:Real}}=nothing,
-                                solver::Symbol=:pbvi, n_beliefs::Integer=96, tol::Real=1e-3,
-                                max_iter::Integer=250, rng::AbstractRNG=Xoshiro(1))
+function active_adaptive_policy(
+        am::AdaptiveModelPOMDP;
+        b0::Union{Nothing, AbstractVector{<:Real}} = nothing,
+        solver::Symbol = :pbvi, n_beliefs::Integer = 96, tol::Real = 1.0e-3,
+        max_iter::Integer = 250, rng::AbstractRNG = Xoshiro(1)
+    )
     if solver === :pbvi
         return solve_pbvi(am.pomdp; b0, n_beliefs, max_iter, tol, rng)
     elseif solver === :perseus
@@ -1813,15 +1956,19 @@ uncertainty in `am` at `physical_state` (index, `Symbol`, or distribution) under
 - `fixed_policy_values`: vector `[V^{(m), π_bar}(x_0)]` per model.
 - `fixed_policy`: the model-averaged [`MDPPolicy`](@ref).
 """
-function evpi_structural_uncertainty(am::AdaptiveModelPOMDP, physical_state,
-                                     model_weights::AbstractVector{<:Real}; tol::Real=1e-10)
+function evpi_structural_uncertainty(
+        am::AdaptiveModelPOMDP, physical_state,
+        model_weights::AbstractVector{<:Real}; tol::Real = 1.0e-10
+    )
     nx = length(am.physical_states)
     nm = length(am.models)
     _check_probability_vector(model_weights, nm, "model_weights", POMDPDomainError)
     w = Float64[Float64(v) for v in model_weights]
-    px = if physical_state isa Union{Integer,Symbol}
-        xi = _resolve_index(am.physical_states, physical_state, "physical state",
-                            POMDPDomainError)
+    px = if physical_state isa Union{Integer, Symbol}
+        xi = _resolve_index(
+            am.physical_states, physical_state, "physical state",
+            POMDPDomainError
+        )
         v = zeros(Float64, nx)
         v[xi] = 1.0
         v
@@ -1834,11 +1981,15 @@ function evpi_structural_uncertainty(am::AdaptiveModelPOMDP, physical_state,
     perfect_value = dot(w, model_values)
     avg_mdp = _averaged_mdp(am, w)
     fixed_policy = value_iteration(avg_mdp; tol)
-    fixed_policy_values = Float64[dot(px, Float64.(evaluate_policy(m, fixed_policy)))
-                                  for m in am.models]
+    fixed_policy_values = Float64[
+        dot(px, Float64.(evaluate_policy(m, fixed_policy)))
+            for m in am.models
+    ]
     no_learning_value = dot(w, fixed_policy_values)
     evpi_val = max(0.0, perfect_value - no_learning_value)
-    return (; evpi=evpi_val, perfect_value, no_learning_value, model_values,
-            fixed_policy_values, model_names=copy(am.model_names), model_weights=w,
-            fixed_policy)
+    return (;
+        evpi = evpi_val, perfect_value, no_learning_value, model_values,
+        fixed_policy_values, model_names = copy(am.model_names), model_weights = w,
+        fixed_policy,
+    )
 end

@@ -6,9 +6,9 @@
 #   state, so every column sums to one (column-stochastic).
 # - Reward matrices `R[a, s]`: rows = actions, columns = states (matching PayoffTable.Q).
 
-_default_atol(::Type{<:Union{Integer,Rational}}) = 0
-_default_atol(::Type{T}) where {T<:AbstractFloat} = max(1e-9, 100 * eps(T))
-_default_atol(::Type{T}) where {T<:Real} = _default_atol(float(T))
+_default_atol(::Type{<:Union{Integer, Rational}}) = 0
+_default_atol(::Type{T}) where {T <: AbstractFloat} = max(1.0e-9, 100 * eps(T))
+_default_atol(::Type{T}) where {T <: Real} = _default_atol(float(T))
 
 function _check_unique_labels(labels::AbstractVector, what::AbstractString, ErrType)
     isempty(labels) && throw(ErrType("$what must not be empty"))
@@ -17,11 +17,13 @@ function _check_unique_labels(labels::AbstractVector, what::AbstractString, ErrT
     return syms
 end
 
-function _check_stochastic_columns(M::AbstractMatrix{<:Real}, what::AbstractString, ErrType;
-                                   atol::Real=_default_atol(eltype(M)))
+function _check_stochastic_columns(
+        M::AbstractMatrix{T}, what::AbstractString, ErrType;
+        atol::Real = _default_atol(T)
+    ) where {T <: Real}
     isempty(M) && throw(ErrType("$what must not be empty"))
     for j in axes(M, 2)
-        col_sum = zero(eltype(M))
+        col_sum = zero(T)
         for i in axes(M, 1)
             v = M[i, j]
             isfinite(v) || throw(ErrType("$what has non-finite entry at ($i, $j)"))
@@ -29,16 +31,22 @@ function _check_stochastic_columns(M::AbstractMatrix{<:Real}, what::AbstractStri
             col_sum += v
         end
         abs(col_sum - one(col_sum)) <= atol ||
-            throw(ErrType("$what must be column-stochastic (rows = next/obs, columns = " *
-                          "current state), but column $j sums to $col_sum"))
+            throw(
+            ErrType(
+                "$what must be column-stochastic (rows = next/obs, columns = " *
+                    "current state), but column $j sums to $col_sum"
+            )
+        )
     end
     return nothing
 end
 
-function _check_probability_vector(p::AbstractVector{<:Real}, n::Int, what::AbstractString,
-                                   ErrType; atol::Real=_default_atol(eltype(p)))
+function _check_probability_vector(
+        p::AbstractVector{T}, n::Int, what::AbstractString,
+        ErrType; atol::Real = _default_atol(T)
+    ) where {T <: Real}
     length(p) == n || throw(ErrType("$what must have length $n, got $(length(p))"))
-    total = zero(eltype(p))
+    total = zero(T)
     for (i, v) in enumerate(p)
         isfinite(v) || throw(ErrType("$what has non-finite entry at index $i"))
         v >= -atol || throw(ErrType("$what has negative entry $v at index $i"))
@@ -63,9 +71,11 @@ end
 _named_pairs(x::AbstractVector) = x
 _named_pairs(x) = pairs(x)
 
-function _resolve_action_matrices(actions::Vector{Symbol}, transitions,
-                                  what::AbstractString,
-                                  ErrType)
+function _resolve_action_matrices(
+        actions::Vector{Symbol}, transitions,
+        what::AbstractString,
+        ErrType
+    )
     if transitions isa AbstractMatrix{<:Real}
         return AbstractMatrix[transitions for _ in actions]
     elseif transitions isa AbstractVector{<:AbstractMatrix}
@@ -73,10 +83,14 @@ function _resolve_action_matrices(actions::Vector{Symbol}, transitions,
             throw(ErrType("$what has $(length(transitions)) matrices for $(length(actions)) actions"))
         return AbstractMatrix[M for M in transitions]
     elseif transitions isa NamedTuple || transitions isa AbstractDict ||
-           (transitions isa AbstractVector && !isempty(transitions) &&
-            first(transitions) isa Pair)
-        named = Dict{Symbol,AbstractMatrix}(Symbol(k) => v
-                                            for (k, v) in _named_pairs(transitions))
+            (
+            transitions isa AbstractVector && !isempty(transitions) &&
+                first(transitions) isa Pair
+        )
+        named = Dict{Symbol, AbstractMatrix}(
+            Symbol(k) => v
+                for (k, v) in _named_pairs(transitions)
+        )
         for k in keys(named)
             k in actions ||
                 throw(ErrType("$what names unknown action :$k; expected subset of $actions"))
@@ -89,8 +103,12 @@ function _resolve_action_matrices(actions::Vector{Symbol}, transitions,
         end
         return out
     else
-        throw(ErrType("$what must be a matrix, vector of matrices, or mapping from action " *
-                      "names to matrices, got $(typeof(transitions))"))
+        throw(
+            ErrType(
+                "$what must be a matrix, vector of matrices, or mapping from action " *
+                    "names to matrices, got $(typeof(transitions))"
+            )
+        )
     end
 end
 
@@ -114,20 +132,22 @@ An immutable finite-state, finite-action discrete-time Markov decision process.
 
 When all inputs are `Rational` (or `Integer`), the MDP preserves exact rational element types.
 """
-struct EcologicalMDP{T<:Real}
+struct EcologicalMDP{T <: Real}
     states::Vector{Symbol}
     actions::Vector{Symbol}
     transitions::Vector{Matrix{T}}
     rewards::Matrix{T}
     discount::T
-    horizon::Union{Nothing,Int}
-    baseline::Union{Nothing,Symbol}
+    horizon::Union{Nothing, Int}
+    baseline::Union{Nothing, Symbol}
 end
 
-function EcologicalMDP(states::AbstractVector, actions::AbstractVector, transitions,
-                       rewards::AbstractMatrix{<:Real}; discount::Real=0.95,
-                       horizon::Union{Nothing,Integer}=nothing,
-                       baseline::Union{Nothing,Symbol}=nothing)
+function EcologicalMDP(
+        states::AbstractVector, actions::AbstractVector, transitions,
+        rewards::AbstractMatrix{<:Real}; discount::Real = 0.95,
+        horizon::Union{Nothing, Integer} = nothing,
+        baseline::Union{Nothing, Symbol} = nothing
+    )
     st = _check_unique_labels(states, "states", MDPDomainError)
     ac = _check_unique_labels(actions, "actions", MDPDomainError)
     ns, na = length(st), length(ac)
@@ -149,10 +169,16 @@ function EcologicalMDP(states::AbstractVector, actions::AbstractVector, transiti
     raw_T = _resolve_action_matrices(ac, transitions, "transitions", MDPDomainError)
     for (ai, M) in enumerate(raw_T)
         size(M) == (ns, ns) ||
-            throw(MDPDomainError("transition matrix for action :$(ac[ai]) must be $ns × $ns, " *
-                                 "got $(size(M))"))
-        _check_stochastic_columns(M, "transition matrix for action :$(ac[ai])",
-                                  MDPDomainError)
+            throw(
+            MDPDomainError(
+                "transition matrix for action :$(ac[ai]) must be $ns × $ns, " *
+                    "got $(size(M))"
+            )
+        )
+        _check_stochastic_columns(
+            M, "transition matrix for action :$(ac[ai])",
+            MDPDomainError
+        )
     end
     T_raw = promote_type(eltype(rewards), typeof(discount), (eltype(M) for M in raw_T)...)
     T = T_raw <: Integer ? Float64 : T_raw
@@ -197,7 +223,7 @@ action_labels(mdp::EcologicalMDP) = copy(mdp.actions)
 Return a copy of the column-stochastic transition matrix `T[a]` (rows = next state,
 columns = current state) for action `a` (index or `Symbol`).
 """
-function transition_matrix(mdp::EcologicalMDP, a::Union{Integer,Symbol})
+function transition_matrix(mdp::EcologicalMDP, a::Union{Integer, Symbol})
     idx = _resolve_index(mdp.actions, a, "action", MDPDomainError)
     return copy(mdp.transitions[idx])
 end
@@ -222,11 +248,11 @@ Fields:
 Also exposes the virtual property `pol.policy_actions` (returning `policy_actions(pol)`,
 the `Vector{Symbol}` of prescribed action labels across all states).
 """
-struct MDPPolicy{T<:Real}
+struct MDPPolicy{T <: Real}
     states::Vector{Symbol}
     actions::Vector{Symbol}
     policy::Vector{Int}
-    action_probabilities::Union{Nothing,Matrix{T}}
+    action_probabilities::Union{Nothing, Matrix{T}}
     values::Vector{T}
     q_values::Matrix{T}
     method::Symbol
@@ -243,7 +269,7 @@ function Base.getproperty(pol::MDPPolicy, s::Symbol)
     return getfield(pol, s)
 end
 
-function Base.propertynames(pol::MDPPolicy, private::Bool=false)
+function Base.propertynames(pol::MDPPolicy, private::Bool = false)
     return (fieldnames(typeof(pol))..., :policy_actions)
 end
 
@@ -253,7 +279,7 @@ end
 Return the deterministic (or highest-probability) action label prescribed by `pol` in state
 `s` (index or `Symbol`).
 """
-function policy_action(pol::MDPPolicy, s::Union{Integer,Symbol})
+function policy_action(pol::MDPPolicy, s::Union{Integer, Symbol})
     idx = _resolve_index(pol.states, s, "state", MDPDomainError)
     return pol.actions[pol.policy[idx]]
 end
@@ -283,8 +309,10 @@ function policy_transition_matrix(mdp::EcologicalMDP{T}, pol::MDPPolicy) where {
     return policy_transition_matrix(mdp, pol.policy)
 end
 
-function policy_transition_matrix(mdp::EcologicalMDP{T},
-                                  pol::AbstractVector{<:Integer}) where {T}
+function policy_transition_matrix(
+        mdp::EcologicalMDP{T},
+        pol::AbstractVector{<:Integer}
+    ) where {T}
     ns = n_states(mdp)
     length(pol) == ns ||
         throw(MDPDomainError("policy length $(length(pol)) does not match $ns states"))
@@ -299,14 +327,18 @@ function policy_transition_matrix(mdp::EcologicalMDP{T},
     return P
 end
 
-function policy_transition_matrix(mdp::EcologicalMDP{T},
-                                  pol::AbstractVector{Symbol}) where {T}
+function policy_transition_matrix(
+        mdp::EcologicalMDP{T},
+        pol::AbstractVector{Symbol}
+    ) where {T}
     idxs = Int[_resolve_index(mdp.actions, a, "action", MDPDomainError) for a in pol]
     return policy_transition_matrix(mdp, idxs)
 end
 
-function policy_transition_matrix(mdp::EcologicalMDP{T},
-                                  Π::AbstractMatrix{<:Real}) where {T}
+function policy_transition_matrix(
+        mdp::EcologicalMDP{T},
+        Π::AbstractMatrix{<:Real}
+    ) where {T}
     na, ns = n_actions(mdp), n_states(mdp)
     size(Π) == (na, ns) ||
         throw(MDPDomainError("randomized policy matrix must have size ($na, $ns), got $(size(Π))"))
@@ -336,8 +368,10 @@ function _policy_rewards(mdp::EcologicalMDP{T}, pol::AbstractVector{<:Integer}) 
     ns = n_states(mdp)
     length(pol) == ns ||
         throw(MDPDomainError("policy length $(length(pol)) does not match $ns states"))
-    return T[mdp.rewards[_resolve_index(mdp.actions, pol[s], "action", MDPDomainError), s]
-             for s in 1:ns]
+    return T[
+        mdp.rewards[_resolve_index(mdp.actions, pol[s], "action", MDPDomainError), s]
+            for s in 1:ns
+    ]
 end
 function _policy_rewards(mdp::EcologicalMDP{T}, pol::AbstractVector{Symbol}) where {T}
     idxs = Int[_resolve_index(mdp.actions, a, "action", MDPDomainError) for a in pol]
@@ -359,7 +393,7 @@ function _policy_rewards(mdp::EcologicalMDP{T}, Π::AbstractMatrix{<:Real}) wher
     return r
 end
 
-function _compute_q_values(mdp::EcologicalMDP{T}, V::AbstractVector{S}) where {T,S<:Real}
+function _compute_q_values(mdp::EcologicalMDP{T}, V::AbstractVector{S}) where {T, S <: Real}
     R_t = promote_type(T, S)
     na, ns = n_actions(mdp), n_states(mdp)
     Q = Matrix{R_t}(undef, na, ns)
@@ -410,7 +444,7 @@ function bellman_backup(mdp::EcologicalMDP, V::AbstractVector{<:Real})
         V_new[s] = best_v
         pol[s] = best_a
     end
-    return (; values=V_new, policy=pol, q_values=Q)
+    return (; values = V_new, policy = pol, q_values = Q)
 end
 
 """
@@ -424,9 +458,11 @@ Stops when the sup-norm Bellman residual `‖V_{k+1} - V_k‖_∞` is small enou
 both `residual ≤ tol` and `‖V_{k+1} - V*‖_∞ ≤ tol`. Throws [`ConvergenceError`](@ref) if
 `strict = true` and `max_iter` is reached without convergence.
 """
-function value_iteration(mdp::EcologicalMDP{T}; tol::Real=1e-10, max_iter::Integer=10_000,
-                         initial_values::Union{Nothing,AbstractVector{<:Real}}=nothing,
-                         strict::Bool=false) where {T}
+function value_iteration(
+        mdp::EcologicalMDP{T}; tol::Real = 1.0e-10, max_iter::Integer = 10_000,
+        initial_values::Union{Nothing, AbstractVector{<:Real}} = nothing,
+        strict::Bool = false
+    ) where {T}
     mdp.discount < one(T) ||
         throw(MDPDomainError("value_iteration requires discount < 1, got $(mdp.discount)"))
     (isfinite(tol) && tol > 0) || throw(ArgumentError("tol must be positive, got $tol"))
@@ -434,7 +470,7 @@ function value_iteration(mdp::EcologicalMDP{T}; tol::Real=1e-10, max_iter::Integ
     ns = n_states(mdp)
     F = float(T)
     V = if initial_values === nothing
-        zeros(F, ns)
+        zeros(F, (ns,))
     else
         length(initial_values) == ns ||
             throw(MDPDomainError("initial_values has length $(length(initial_values)), expected $ns"))
@@ -442,9 +478,9 @@ function value_iteration(mdp::EcologicalMDP{T}; tol::Real=1e-10, max_iter::Integ
     end
     γ = Float64(mdp.discount)
     stop_tol = γ == 0.0 ? Float64(tol) :
-               min(Float64(tol), Float64(tol) * (1.0 - γ) / (2.0 * γ))
+        min(Float64(tol), Float64(tol) * (1.0 - γ) / (2.0 * γ))
     pol = ones(Int, ns)
-    Q = zeros(F, n_actions(mdp), ns)
+    Q = zeros(F, (n_actions(mdp), ns))
     residual = Inf
     iters = 0
     converged = false
@@ -462,11 +498,17 @@ function value_iteration(mdp::EcologicalMDP{T}; tol::Real=1e-10, max_iter::Integ
         end
     end
     if !converged && strict
-        throw(ConvergenceError(:value_iteration, iters, residual, Float64(tol),
-                               "value iteration did not converge within $max_iter iterations"))
+        throw(
+            ConvergenceError(
+                :value_iteration, iters, residual, Float64(tol),
+                "value iteration did not converge within $max_iter iterations"
+            )
+        )
     end
-    return MDPPolicy{F}(copy(mdp.states), copy(mdp.actions), pol, nothing, Vector{F}(V),
-                        Matrix{F}(Q), :value_iteration, iters, residual, converged, false)
+    return MDPPolicy{F}(
+        copy(mdp.states), copy(mdp.actions), pol, nothing, Vector{F}(V),
+        Matrix{F}(Q), :value_iteration, iters, residual, converged, false
+    )
 end
 
 """
@@ -481,8 +523,10 @@ Evaluate the value function `V^π(s)` of `policy` on `mdp`.
 
 Preserves exact `Rational` arithmetic when inputs are rational.
 """
-function evaluate_policy(mdp::EcologicalMDP{T}, policy;
-                         horizon::Union{Nothing,Integer}=nothing) where {T}
+function evaluate_policy(
+        mdp::EcologicalMDP{T}, policy;
+        horizon::Union{Nothing, Integer} = nothing
+    ) where {T}
     P = policy_transition_matrix(mdp, policy)
     r = _policy_rewards(mdp, policy)
     ns = n_states(mdp)
@@ -510,8 +554,10 @@ end
 Solve an infinite-horizon discounted [`EcologicalMDP`](@ref) (`0 ≤ γ < 1`) by Howard's exact
 policy iteration. Preserves exact `Rational` arithmetic when the MDP has rational entries.
 """
-function policy_iteration(mdp::EcologicalMDP{T}; max_iter::Integer=1_000,
-                          initial_policy=nothing, strict::Bool=false) where {T}
+function policy_iteration(
+        mdp::EcologicalMDP{T}; max_iter::Integer = 1_000,
+        initial_policy = nothing, strict::Bool = false
+    ) where {T}
     mdp.discount < one(T) ||
         throw(MDPDomainError("policy_iteration requires discount < 1, got $(mdp.discount)"))
     max_iter >= 1 || throw(ArgumentError("max_iter must be at least 1, got $max_iter"))
@@ -519,13 +565,17 @@ function policy_iteration(mdp::EcologicalMDP{T}; max_iter::Integer=1_000,
     pol = if initial_policy === nothing
         Int[argmax(view(mdp.rewards, :, s)) for s in 1:ns]
     elseif initial_policy isa AbstractVector{Symbol}
-        Int[_resolve_index(mdp.actions, a, "action", MDPDomainError)
-            for a in initial_policy]
+        Int[
+            _resolve_index(mdp.actions, a, "action", MDPDomainError)
+                for a in initial_policy
+        ]
     else
         length(initial_policy) == ns ||
             throw(MDPDomainError("initial_policy length $(length(initial_policy)) != $ns"))
-        Int[_resolve_index(mdp.actions, a, "action", MDPDomainError)
-            for a in initial_policy]
+        Int[
+            _resolve_index(mdp.actions, a, "action", MDPDomainError)
+                for a in initial_policy
+        ]
     end
     V = evaluate_policy(mdp, pol)
     Q = _compute_q_values(mdp, V)
@@ -536,7 +586,7 @@ function policy_iteration(mdp::EcologicalMDP{T}; max_iter::Integer=1_000,
         V = evaluate_policy(mdp, pol)
         Q = _compute_q_values(mdp, V)
         scale = isempty(Q) ? one(Float64) : max(1.0, Float64(maximum(abs, Q)))
-        tie_tol = T <: Rational ? zero(T) : 1e-12 * scale
+        tie_tol = T <: Rational ? zero(T) : 1.0e-12 * scale
         changed = false
         for s in 1:ns
             cur_a = pol[s]
@@ -562,13 +612,19 @@ function policy_iteration(mdp::EcologicalMDP{T}; max_iter::Integer=1_000,
     backup = bellman_backup(mdp, V)
     residual = Float64(maximum(abs, backup.values .- V))
     if !converged && strict
-        throw(ConvergenceError(:policy_iteration, iters, residual, 0.0,
-                               "policy iteration did not converge within $max_iter iterations"))
+        throw(
+            ConvergenceError(
+                :policy_iteration, iters, residual, 0.0,
+                "policy iteration did not converge within $max_iter iterations"
+            )
+        )
     end
     R_t = eltype(V)
-    return MDPPolicy{R_t}(copy(mdp.states), copy(mdp.actions), pol, nothing, Vector{R_t}(V),
-                          Matrix{R_t}(Q), :policy_iteration, iters, residual, converged,
-                          false)
+    return MDPPolicy{R_t}(
+        copy(mdp.states), copy(mdp.actions), pol, nothing, Vector{R_t}(V),
+        Matrix{R_t}(Q), :policy_iteration, iters, residual, converged,
+        false
+    )
 end
 
 """
@@ -584,7 +640,7 @@ Fields:
 - `policies::Matrix{Int}`: `policies[t, s]` is the optimal action index at period `t` in
   state `s`.
 """
-struct FiniteHorizonMDPResult{T<:Real}
+struct FiniteHorizonMDPResult{T <: Real}
     states::Vector{Symbol}
     actions::Vector{Symbol}
     horizon::Int
@@ -607,9 +663,11 @@ Solve `mdp` over a finite planning horizon `horizon` by exact backward induction
 any `discount ∈ [0, 1]` (including undiscounted `discount = 1`) and preserves exact
 `Rational` arithmetic.
 """
-function finite_horizon_mdp(mdp::EcologicalMDP{T};
-                            horizon::Union{Nothing,Integer}=mdp.horizon,
-                            terminal_values::Union{Nothing,AbstractVector{<:Real}}=nothing) where {T}
+function finite_horizon_mdp(
+        mdp::EcologicalMDP{T};
+        horizon::Union{Nothing, Integer} = mdp.horizon,
+        terminal_values::Union{Nothing, AbstractVector{<:Real}} = nothing
+    ) where {T}
     horizon === nothing &&
         throw(ArgumentError("horizon must be supplied (or set on the EcologicalMDP)"))
     horizon >= 1 || throw(ArgumentError("horizon must be at least 1, got $horizon"))
@@ -631,9 +689,11 @@ function finite_horizon_mdp(mdp::EcologicalMDP{T};
         policies[t, :] = step.policy
         V_next = step.values
     end
-    return FiniteHorizonMDPResult{R_t}(copy(mdp.states), copy(mdp.actions), H,
-                                       R_t(mdp.discount),
-                                       values, policies)
+    return FiniteHorizonMDPResult{R_t}(
+        copy(mdp.states), copy(mdp.actions), H,
+        R_t(mdp.discount),
+        values, policies
+    )
 end
 
 """
@@ -644,8 +704,10 @@ Compute a stationary probability distribution `π` (`T_π π = π`, `∑ π = 1`
 closed-loop Markov chain induced by `policy` on `mdp`. Uses a direct linear solve for
 irreducible chains and falls back to Cesàro power iteration for reducible or periodic chains.
 """
-function stationary_policy_distribution(mdp::EcologicalMDP, policy; tol::Real=1e-12,
-                                        max_iter::Integer=10_000)
+function stationary_policy_distribution(
+        mdp::EcologicalMDP, policy; tol::Real = 1.0e-12,
+        max_iter::Integer = 10_000
+    )
     P = Matrix{Float64}(policy_transition_matrix(mdp, policy))
     ns = size(P, 1)
     ns == 1 && return [1.0]
@@ -654,9 +716,9 @@ function stationary_policy_distribution(mdp::EcologicalMDP, policy; tol::Real=1e
     rhs = zeros(Float64, ns)
     rhs[end] = 1.0
     F = qr(A)
-    if abs(F.R[end, end]) > 1e-12
+    if abs(F.R[end, end]) > 1.0e-12
         π_sol = F \ rhs
-        if all(x -> x >= -1e-9, π_sol) && norm(P * π_sol - π_sol, 1) <= 1e-7
+        if all(x -> x >= -1.0e-9, π_sol) && norm(P * π_sol - π_sol, 1) <= 1.0e-7
             π_clean = max.(π_sol, 0.0)
             s = sum(π_clean)
             if s > 0
@@ -695,9 +757,11 @@ function expected_hitting_time(mdp::EcologicalMDP, policy, target_states)
     P = Matrix{Float64}(policy_transition_matrix(mdp, policy))
     ns = n_states(mdp)
     targets = Set{Int}()
-    if target_states isa Union{Integer,Symbol}
-        push!(targets,
-              _resolve_index(mdp.states, target_states, "target state", MDPDomainError))
+    if target_states isa Union{Integer, Symbol}
+        push!(
+            targets,
+            _resolve_index(mdp.states, target_states, "target state", MDPDomainError)
+        )
     else
         for ts in target_states
             push!(targets, _resolve_index(mdp.states, ts, "target state", MDPDomainError))
@@ -741,6 +805,17 @@ function _sample_categorical(probs::AbstractVector{<:Real}, rng::AbstractRNG)
     return lastindex(probs)
 end
 
+function _sample_categorical_col(M::AbstractMatrix{<:Real}, col::Int, rng::AbstractRNG)
+    u = rand(rng)
+    acc = 0.0
+    rows = axes(M, 1)
+    for i in rows
+        acc += Float64(M[i, col])
+        u <= acc && return i
+    end
+    return last(rows)
+end
+
 """
     simulate_mdp(mdp::EcologicalMDP, policy, s0;
                  horizon, rng = Xoshiro(1)) -> NamedTuple
@@ -751,8 +826,10 @@ or `Symbol`) under `policy`, using `rng`.
 Returns `(; states, actions, rewards, discounted_return, total_return)` where `states` has
 length `horizon + 1`.
 """
-function simulate_mdp(mdp::EcologicalMDP, policy, s0::Union{Integer,Symbol};
-                      horizon::Integer, rng::AbstractRNG=Xoshiro(1))
+function simulate_mdp(
+        mdp::EcologicalMDP, policy, s0::Union{Integer, Symbol};
+        horizon::Integer, rng::AbstractRNG = Xoshiro(1)
+    )
     horizon >= 1 || throw(ArgumentError("horizon must be at least 1, got $horizon"))
     H = Int(horizon)
     s = _resolve_index(mdp.states, s0, "initial state", MDPDomainError)
@@ -766,8 +843,9 @@ function simulate_mdp(mdp::EcologicalMDP, policy, s0::Union{Integer,Symbol};
     tot_ret = 0.0
     for t in 1:H
         a = if policy isa MDPPolicy
-            if policy.is_randomized && policy.action_probabilities !== nothing
-                _sample_categorical(view(policy.action_probabilities, :, s), rng)
+            ap = policy.action_probabilities
+            if policy.is_randomized && ap !== nothing
+                _sample_categorical_col(ap, s, rng)
             else
                 policy.policy[s]
             end
@@ -792,7 +870,7 @@ function simulate_mdp(mdp::EcologicalMDP, policy, s0::Union{Integer,Symbol};
         s = _sample_categorical(view(mdp.transitions[a], :, s), rng)
         states[t + 1] = mdp.states[s]
     end
-    return (; states, actions, rewards, discounted_return=disc_ret, total_return=tot_ret)
+    return (; states, actions, rewards, discounted_return = disc_ret, total_return = tot_ret)
 end
 
 # ------------------------------------------------------------------------------
@@ -812,7 +890,7 @@ to `K` expected discounted cost constraints:
 Each `costs[k]` is an `n_actions × n_states` matrix matching `mdp.rewards`. Requires
 `0 ≤ mdp.discount < 1`.
 """
-struct ConstrainedMDP{T<:Real}
+struct ConstrainedMDP{T <: Real}
     mdp::EcologicalMDP{T}
     initial_distribution::Vector{T}
     costs::Vector{Matrix{T}}
@@ -820,15 +898,19 @@ struct ConstrainedMDP{T<:Real}
     constraint_names::Vector{Symbol}
 end
 
-function ConstrainedMDP(mdp::EcologicalMDP{T}, initial_distribution::AbstractVector{<:Real},
-                        costs::AbstractVector{<:AbstractMatrix{<:Real}},
-                        budgets::AbstractVector{<:Real};
-                        constraint_names::Union{Nothing,AbstractVector}=nothing) where {T}
+function ConstrainedMDP(
+        mdp::EcologicalMDP{T}, initial_distribution::AbstractVector{<:Real},
+        costs::AbstractVector{<:AbstractMatrix{<:Real}},
+        budgets::AbstractVector{<:Real};
+        constraint_names::Union{Nothing, AbstractVector} = nothing
+    ) where {T}
     mdp.discount < one(T) ||
         throw(MDPDomainError("ConstrainedMDP requires discount < 1, got $(mdp.discount)"))
     ns, na = n_states(mdp), n_actions(mdp)
-    _check_probability_vector(initial_distribution, ns, "initial_distribution",
-                              MDPDomainError)
+    _check_probability_vector(
+        initial_distribution, ns, "initial_distribution",
+        MDPDomainError
+    )
     isempty(costs) &&
         throw(MDPDomainError("ConstrainedMDP requires at least one constraint"))
     length(costs) == length(budgets) ||
@@ -847,15 +929,23 @@ function ConstrainedMDP(mdp::EcologicalMDP{T}, initial_distribution::AbstractVec
             throw(MDPDomainError("constraint_names length $(length(constraint_names)) != $(length(costs))"))
         _check_unique_labels(constraint_names, "constraint_names", MDPDomainError)
     end
-    R_t = float(promote_type(T, eltype(initial_distribution), eltype(budgets),
-                             (eltype(C) for C in costs)...))
-    mdp_f = EcologicalMDP{R_t}(copy(mdp.states), copy(mdp.actions),
-                               Matrix{R_t}[Matrix{R_t}(M) for M in mdp.transitions],
-                               Matrix{R_t}(mdp.rewards), R_t(mdp.discount), mdp.horizon,
-                               mdp.baseline)
-    return ConstrainedMDP{R_t}(mdp_f, R_t[R_t(v) for v in initial_distribution],
-                               Matrix{R_t}[Matrix{R_t}(C) for C in costs],
-                               R_t[R_t(b) for b in budgets], cnames)
+    R_t = float(
+        promote_type(
+            T, eltype(initial_distribution), eltype(budgets),
+            (eltype(C) for C in costs)...
+        )
+    )
+    mdp_f = EcologicalMDP{R_t}(
+        copy(mdp.states), copy(mdp.actions),
+        Matrix{R_t}[Matrix{R_t}(M) for M in mdp.transitions],
+        Matrix{R_t}(mdp.rewards), R_t(mdp.discount), mdp.horizon,
+        mdp.baseline
+    )
+    return ConstrainedMDP{R_t}(
+        mdp_f, R_t[R_t(v) for v in initial_distribution],
+        Matrix{R_t}[Matrix{R_t}(C) for C in costs],
+        R_t[R_t(b) for b in budgets], cnames
+    )
 end
 
 """
@@ -921,29 +1011,37 @@ Variables: `|A| · |S|`. Constraints: `|S|` equalities plus `K` inequalities.
 Pass any MathOptInterface-compatible `optimizer` (such as `HiGHS.Optimizer`) to attach it
 to the model, or omit `optimizer` to inspect the solver-agnostic JuMP model.
 """
-function cmdp_program(cmdp::ConstrainedMDP; optimizer=nothing)
+function cmdp_program(cmdp::ConstrainedMDP; optimizer = nothing)
     mdp = cmdp.mdp
     na, ns = n_actions(mdp), n_states(mdp)
     γ = Float64(mdp.discount)
     model = optimizer === nothing ? JuMP.Model() : JuMP.Model(optimizer)
-    x = JuMP.@variable(model, [1:na, 1:ns], lower_bound=0.0)
-    JuMP.@objective(model, Max,
-                    sum(Float64(mdp.rewards[a, s]) * x[a, s] for a in 1:na, s in 1:ns))
+    x = JuMP.@variable(model, [1:na, 1:ns], lower_bound = 0.0)
+    JuMP.@objective(
+        model, Max,
+        sum(Float64(mdp.rewards[a, s]) * x[a, s] for a in 1:na, s in 1:ns)
+    )
     flow = JuMP.ConstraintRef[]
     for s2 in 1:ns
-        con = JuMP.@constraint(model,
-                               sum(x[a, s2] for a in 1:na) -
-                               γ * sum(Float64(mdp.transitions[a][s2, s]) * x[a, s]
-                                       for a in 1:na, s in 1:ns) ==
-                               Float64(cmdp.initial_distribution[s2]))
+        con = JuMP.@constraint(
+            model,
+            sum(x[a, s2] for a in 1:na) -
+                γ * sum(
+                Float64(mdp.transitions[a][s2, s]) * x[a, s]
+                    for a in 1:na, s in 1:ns
+            ) ==
+                Float64(cmdp.initial_distribution[s2])
+        )
         push!(flow, con)
     end
     bcons = JuMP.ConstraintRef[]
     for k in eachindex(cmdp.costs)
         C = cmdp.costs[k]
-        con = JuMP.@constraint(model,
-                               sum(Float64(C[a, s]) * x[a, s] for a in 1:na, s in 1:ns) <=
-                               Float64(cmdp.budgets[k]))
+        con = JuMP.@constraint(
+            model,
+            sum(Float64(C[a, s]) * x[a, s] for a in 1:na, s in 1:ns) <=
+                Float64(cmdp.budgets[k])
+        )
         push!(bcons, con)
     end
     return CMDPProgram(cmdp, model, Matrix{JuMP.VariableRef}(x), flow, bcons)
@@ -961,8 +1059,10 @@ Extracts the optimal stationary randomized (or deterministic) policy
 value function, and checks constraint satisfaction. Throws [`MDPDomainError`](@ref) if the
 problem is infeasible and `check_feasible = true`.
 """
-function solve_cmdp(cmdp::ConstrainedMDP; optimizer, verbose::Bool=false,
-                    check_feasible::Bool=true)
+function solve_cmdp(
+        cmdp::ConstrainedMDP; optimizer, verbose::Bool = false,
+        check_feasible::Bool = true
+    )
     optimizer === nothing &&
         throw(ArgumentError("solve_cmdp requires a JuMP optimizer (e.g. optimizer = HiGHS.Optimizer)"))
     prog = cmdp_program(cmdp; optimizer)
@@ -976,12 +1076,16 @@ function solve_cmdp(cmdp::ConstrainedMDP; optimizer, verbose::Bool=false,
         status = Symbol(lowercase(string(term)))
         check_feasible &&
             throw(MDPDomainError("constrained MDP could not be solved to optimality (status: $status)"))
-        empty_pol = MDPPolicy{Float64}(copy(mdp.states), copy(mdp.actions), ones(Int, ns),
-                                       nothing, zeros(Float64, ns), zeros(Float64, na, ns),
-                                       :cmdp, 0, Inf, false, false)
-        return CMDPResult(empty_pol, zeros(Float64, na, ns), NaN,
-                          fill(NaN, length(cmdp.costs)), Float64.(cmdp.budgets),
-                          copy(cmdp.constraint_names), status, false)
+        empty_pol = MDPPolicy{Float64}(
+            copy(mdp.states), copy(mdp.actions), ones(Int, ns),
+            nothing, zeros(Float64, ns), zeros(Float64, na, ns),
+            :cmdp, 0, Inf, false, false
+        )
+        return CMDPResult(
+            empty_pol, zeros(Float64, na, ns), NaN,
+            fill(NaN, length(cmdp.costs)), Float64.(cmdp.budgets),
+            copy(cmdp.constraint_names), status, false
+        )
     end
     X = max.(JuMP.value.(prog.occupation), 0.0)
     Π = zeros(Float64, na, ns)
@@ -989,13 +1093,13 @@ function solve_cmdp(cmdp::ConstrainedMDP; optimizer, verbose::Bool=false,
     is_rand = false
     for s in 1:ns
         col_sum = sum(view(X, :, s))
-        if col_sum > 1e-12
+        if col_sum > 1.0e-12
             for a in 1:na
                 Π[a, s] = X[a, s] / col_sum
             end
             best_a = argmax(view(Π, :, s))
             det_pol[s] = best_a
-            if Π[best_a, s] < 1.0 - 1e-7
+            if Π[best_a, s] < 1.0 - 1.0e-7
                 is_rand = true
             end
         else
@@ -1007,11 +1111,19 @@ function solve_cmdp(cmdp::ConstrainedMDP; optimizer, verbose::Bool=false,
     end
     V = Vector{Float64}(evaluate_policy(mdp, Π))
     Q = Matrix{Float64}(_compute_q_values(mdp, V))
-    obj = Float64(JuMP.objective_value(prog.model))
-    cvals = Float64[sum(Float64(C[a, s]) * X[a, s] for a in 1:na, s in 1:ns)
-                    for C in cmdp.costs]
-    pol = MDPPolicy{Float64}(copy(mdp.states), copy(mdp.actions), det_pol,
-                             is_rand ? Π : nothing, V, Q, :cmdp, 1, 0.0, true, is_rand)
-    return CMDPResult(pol, X, obj, cvals, Float64.(cmdp.budgets),
-                      copy(cmdp.constraint_names), :optimal, true)
+    obj_raw = JuMP.objective_value(prog.model)
+    obj = obj_raw isa Real ? Float64(obj_raw) :
+        throw(MDPDomainError("expected scalar CMDP objective value, got $(typeof(obj_raw))"))
+    cvals = Float64[
+        sum(Float64(C[a, s]) * X[a, s] for a in 1:na, s in 1:ns)
+            for C in cmdp.costs
+    ]
+    pol = MDPPolicy{Float64}(
+        copy(mdp.states), copy(mdp.actions), det_pol,
+        is_rand ? Π : nothing, V, Q, :cmdp, 1, 0.0, true, is_rand
+    )
+    return CMDPResult(
+        pol, X, obj, cvals, Float64.(cmdp.budgets),
+        copy(cmdp.constraint_names), :optimal, true
+    )
 end

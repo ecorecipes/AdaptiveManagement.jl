@@ -67,19 +67,29 @@ end
 
 function quadrature_rule(dist::Distributions.UnivariateDistribution, n::Integer)
     x, w = _gauss_legendre(Int(n))
-    nodes = Float64[Float64(Distributions.quantile(dist,
-                                                   clamp(0.5 * (xi + 1.0), 1e-12,
-                                                         1.0 - 1e-12))) for xi in x]
+    nodes = Float64[
+        Float64(
+            Distributions.quantile(
+                dist,
+                clamp(
+                    0.5 * (xi + 1.0), 1.0e-12,
+                    1.0 - 1.0e-12
+                )
+            )
+        ) for xi in x
+    ]
     return nodes, Float64[0.5 * wi for wi in w]
 end
 
-function quadrature_rule(rule::Tuple{AbstractVector{<:Real},AbstractVector{<:Real}},
-                         ::Integer)
+function quadrature_rule(
+        rule::Tuple{AbstractVector{<:Real}, AbstractVector{<:Real}},
+        ::Integer
+    )
     nodes, weights = Float64.(rule[1]), Float64.(rule[2])
     length(nodes) == length(weights) && !isempty(nodes) ||
         throw(ArgumentError("quadrature tuple must have non-empty equal-length (nodes, weights)"))
     all(isfinite, nodes) && all(w -> isfinite(w) && w >= 0.0, weights) &&
-    isapprox(sum(weights), 1.0; atol=1e-8) ||
+        isapprox(sum(weights), 1.0; atol = 1.0e-8) ||
         throw(ArgumentError("quadrature weights must be nonnegative and sum to 1"))
     return nodes, weights
 end
@@ -113,8 +123,10 @@ function _chebyshev_coeffs_1d(vals::AbstractVector{Float64})
     return c
 end
 
-function _chebyshev_eval_1d(coeffs::AbstractVector{Float64}, a::Float64, b::Float64,
-                            x::Float64)
+function _chebyshev_eval_1d(
+        coeffs::AbstractVector{Float64}, a::Float64, b::Float64,
+        x::Float64
+    )
     t = clamp(2.0 * (x - a) / (b - a) - 1.0, -1.0, 1.0)
     n = length(coeffs)
     n == 1 && return coeffs[1]
@@ -142,8 +154,10 @@ function _chebyshev_coeffs_2d(vals::Matrix{Float64})
     return out
 end
 
-function _chebyshev_eval_2d(coeffs::Matrix{Float64}, b1::Tuple{Float64,Float64},
-                            b2::Tuple{Float64,Float64}, x1::Float64, x2::Float64)
+function _chebyshev_eval_2d(
+        coeffs::Matrix{Float64}, b1::Tuple{Float64, Float64},
+        b2::Tuple{Float64, Float64}, x1::Float64, x2::Float64
+    )
     n1, n2 = size(coeffs)
     t2 = clamp(2.0 * (x2 - b2[1]) / (b2[2] - b2[1]) - 1.0, -1.0, 1.0)
     two_t2 = 2.0 * t2
@@ -173,8 +187,10 @@ function _linear_eval_1d(grid::Vector{Float64}, vals::Vector{Float64}, x::Float6
     return (1.0 - w) * vals[idx] + w * vals[idx + 1]
 end
 
-function _linear_eval_2d(g1::Vector{Float64}, g2::Vector{Float64}, vals::Matrix{Float64},
-                         x1::Float64, x2::Float64)
+function _linear_eval_2d(
+        g1::Vector{Float64}, g2::Vector{Float64}, vals::Matrix{Float64},
+        x1::Float64, x2::Float64
+    )
     n1, n2 = length(g1), length(g2)
     c1 = clamp(x1, g1[1], g1[n1])
     c2 = clamp(x2, g2[1], g2[n2])
@@ -187,9 +203,9 @@ function _linear_eval_2d(g1::Vector{Float64}, g2::Vector{Float64}, vals::Matrix{
     v01 = vals[i1, i2 + 1]
     v11 = vals[i1 + 1, i2 + 1]
     return (1.0 - w1) * (1.0 - w2) * v00 +
-           w1 * (1.0 - w2) * v10 +
-           (1.0 - w1) * w2 * v01 +
-           w1 * w2 * v11
+        w1 * (1.0 - w2) * v10 +
+        (1.0 - w1) * w2 * v01 +
+        w1 * w2 * v11
 end
 
 # ------------------------------------------------------------------------------
@@ -216,23 +232,25 @@ An immutable 1D or 2D continuous-state stochastic dynamic programming problem:
   `action_feasible = s -> (a_min(s), a_max(s))` (e.g. `s -> (0.0, s)` for harvest), or
   `action_grid::AbstractVector{<:Real}`.
 """
-struct ContinuousSDP{F,R,N,AF}
-    state_bounds::Vector{Tuple{Float64,Float64}}
+struct ContinuousSDP{F, R, N, AF}
+    state_bounds::Vector{Tuple{Float64, Float64}}
     transition::F
     reward::R
     noise_dist::N
     discount::Float64
-    action_bounds::Union{Nothing,Tuple{Float64,Float64}}
+    action_bounds::Union{Nothing, Tuple{Float64, Float64}}
     action_feasible::AF
-    action_grid::Union{Nothing,Vector{Float64}}
+    action_grid::Union{Nothing, Vector{Float64}}
     state_names::Vector{Symbol}
     action_name::Symbol
 end
 
-function ContinuousSDP(; state_bounds, transition, reward, noise_dist, discount::Real=0.95,
-                       action_bounds=nothing, action_feasible=nothing, action_grid=nothing,
-                       state_names=nothing, action_name::Symbol=:action)
-    sb = if state_bounds isa Tuple{Real,Real}
+function ContinuousSDP(;
+        state_bounds, transition, reward, noise_dist, discount::Real = 0.95,
+        action_bounds = nothing, action_feasible = nothing, action_grid = nothing,
+        state_names = nothing, action_name::Symbol = :action
+    )
+    sb = if state_bounds isa Tuple{Real, Real}
         [(Float64(state_bounds[1]), Float64(state_bounds[2]))]
     elseif state_bounds isa AbstractVector
         [(Float64(b[1]), Float64(b[2])) for b in state_bounds]
@@ -270,8 +288,10 @@ function ContinuousSDP(; state_bounds, transition, reward, noise_dist, discount:
             throw(ArgumentError("state_names length must match state dimension $(length(sb))"))
         Symbol[Symbol(x) for x in state_names]
     end
-    return ContinuousSDP(sb, transition, reward, noise_dist, Float64(discount), ab,
-                         action_feasible, ag, snames, action_name)
+    return ContinuousSDP(
+        sb, transition, reward, noise_dist, Float64(discount), ab,
+        action_feasible, ag, snames, action_name
+    )
 end
 
 """
@@ -292,13 +312,13 @@ Fields:
 - `quadrature_nodes::Vector{Float64}`, `quadrature_weights::Vector{Float64}`.
 - `iterations::Int`, `residual::Float64`, `converged::Bool`.
 """
-struct ContinuousSDPResult{S<:ContinuousSDP,N}
+struct ContinuousSDPResult{S <: ContinuousSDP, N}
     sdp::S
     nodes::Vector{Vector{Float64}}
-    values::Array{Float64,N}
-    policy_actions::Array{Float64,N}
+    values::Array{Float64, N}
+    policy_actions::Array{Float64, N}
     interpolation::Symbol
-    chebyshev_coeffs::Union{Nothing,Array{Float64,N}}
+    chebyshev_coeffs::Union{Nothing, Array{Float64, N}}
     quadrature_nodes::Vector{Float64}
     quadrature_weights::Vector{Float64}
     iterations::Int
@@ -317,28 +337,34 @@ function _action_interval(sdp::ContinuousSDP, s)
     end
 end
 
-function _eval_v_1d(interp::Symbol, grid::Vector{Float64}, vals::Vector{Float64},
-                    coeffs::Union{Nothing,Vector{Float64}}, bounds::Tuple{Float64,Float64},
-                    x::Float64)
-    if interp === :chebyshev
-        return _chebyshev_eval_1d(coeffs::Vector{Float64}, bounds[1], bounds[2], x)
+function _eval_v_1d(
+        interp::Symbol, grid::Vector{Float64}, vals::Vector{Float64},
+        coeffs::Union{Nothing, Vector{Float64}}, bounds::Tuple{Float64, Float64},
+        x::Float64
+    )
+    if interp === :chebyshev && coeffs !== nothing
+        return _chebyshev_eval_1d(coeffs, bounds[1], bounds[2], x)
     end
     return _linear_eval_1d(grid, vals, x)
 end
 
-function _eval_v_2d(interp::Symbol, g1::Vector{Float64}, g2::Vector{Float64},
-                    vals::Matrix{Float64}, coeffs::Union{Nothing,Matrix{Float64}},
-                    b1::Tuple{Float64,Float64}, b2::Tuple{Float64,Float64}, x1::Float64,
-                    x2::Float64)
-    if interp === :chebyshev
-        return _chebyshev_eval_2d(coeffs::Matrix{Float64}, b1, b2, x1, x2)
+function _eval_v_2d(
+        interp::Symbol, g1::Vector{Float64}, g2::Vector{Float64},
+        vals::Matrix{Float64}, coeffs::Union{Nothing, Matrix{Float64}},
+        b1::Tuple{Float64, Float64}, b2::Tuple{Float64, Float64}, x1::Float64,
+        x2::Float64
+    )
+    if interp === :chebyshev && coeffs !== nothing
+        return _chebyshev_eval_2d(coeffs, b1, b2, x1, x2)
     end
     return _linear_eval_2d(g1, g2, vals, x1, x2)
 end
 
-function _bellman_q_1d(sdp::ContinuousSDP, s::Float64, a::Float64, qnodes::Vector{Float64},
-                       qweights::Vector{Float64}, interp::Symbol, grid::Vector{Float64},
-                       vals::Vector{Float64}, coeffs::Union{Nothing,Vector{Float64}})
+function _bellman_q_1d(
+        sdp::ContinuousSDP, s::Float64, a::Float64, qnodes::Vector{Float64},
+        qweights::Vector{Float64}, interp::Symbol, grid::Vector{Float64},
+        vals::Vector{Float64}, coeffs::Union{Nothing, Vector{Float64}}
+    )
     r = Float64(sdp.reward(s, a))
     ev = 0.0
     b = sdp.state_bounds[1]
@@ -349,27 +375,33 @@ function _bellman_q_1d(sdp::ContinuousSDP, s::Float64, a::Float64, qnodes::Vecto
     return r + sdp.discount * ev
 end
 
-function _bellman_q_2d(sdp::ContinuousSDP, s::Tuple{Float64,Float64}, a::Float64,
-                       qnodes::Vector{Float64}, qweights::Vector{Float64}, interp::Symbol,
-                       g1::Vector{Float64}, g2::Vector{Float64}, vals::Matrix{Float64},
-                       coeffs::Union{Nothing,Matrix{Float64}})
+function _bellman_q_2d(
+        sdp::ContinuousSDP, s::Tuple{Float64, Float64}, a::Float64,
+        qnodes::Vector{Float64}, qweights::Vector{Float64}, interp::Symbol,
+        g1::Vector{Float64}, g2::Vector{Float64}, vals::Matrix{Float64},
+        coeffs::Union{Nothing, Matrix{Float64}}
+    )
     r = Float64(sdp.reward(s, a))
     ev = 0.0
     b1, b2 = sdp.state_bounds[1], sdp.state_bounds[2]
     @inbounds for q in eachindex(qnodes)
         sn = sdp.transition(s, a, qnodes[q])
         ev += qweights[q] *
-              _eval_v_2d(interp, g1, g2, vals, coeffs, b1, b2, Float64(sn[1]),
-                         Float64(sn[2]))
+            _eval_v_2d(
+            interp, g1, g2, vals, coeffs, b1, b2, Float64(sn[1]),
+            Float64(sn[2])
+        )
     end
     return r + sdp.discount * ev
 end
 
 # Bounded 1D maximization via coarse grid bracket + golden-section search (robust to kinks!).
-function _maximize_1d_action(eval_fn, lo::Float64, hi::Float64, n_coarse::Int,
-                             action_grid::Union{Nothing,Vector{Float64}},
-                             action_opt::Symbol)
-    if hi <= lo + 1e-14
+function _maximize_1d_action(
+        eval_fn, lo::Float64, hi::Float64, n_coarse::Int,
+        action_grid::Union{Nothing, Vector{Float64}},
+        action_opt::Symbol
+    )
+    if hi <= lo + 1.0e-14
         return lo, eval_fn(lo)
     end
     if action_grid !== nothing && action_opt !== :continuous
@@ -377,7 +409,7 @@ function _maximize_1d_action(eval_fn, lo::Float64, hi::Float64, n_coarse::Int,
         best_v = -Inf
         found = false
         for a in action_grid
-            (a < lo - 1e-12 || a > hi + 1e-12) && continue
+            (a < lo - 1.0e-12 || a > hi + 1.0e-12) && continue
             v = eval_fn(a)
             if !found || v > best_v
                 best_v = v
@@ -414,7 +446,7 @@ function _maximize_1d_action(eval_fn, lo::Float64, hi::Float64, n_coarse::Int,
     fc = eval_fn(c)
     fd = eval_fn(d)
     for _ in 1:40
-        h <= 1e-10 * max(1.0, abs(left) + abs(right)) && break
+        h <= 1.0e-10 * max(1.0, abs(left) + abs(right)) && break
         if fc > fd
             right = d
             d = c
@@ -446,26 +478,38 @@ function _maximize_1d_action(eval_fn, lo::Float64, hi::Float64, n_coarse::Int,
     return best_a, best_val
 end
 
-function _optimize_node_1d(sdp::ContinuousSDP, s::Float64, qnodes::Vector{Float64},
-                           qweights::Vector{Float64}, interp::Symbol, grid::Vector{Float64},
-                           vals::Vector{Float64}, coeffs::Union{Nothing,Vector{Float64}},
-                           n_coarse::Int, action_opt::Symbol)
+function _optimize_node_1d(
+        sdp::ContinuousSDP, s::Float64, qnodes::Vector{Float64},
+        qweights::Vector{Float64}, interp::Symbol, grid::Vector{Float64},
+        vals::Vector{Float64}, coeffs::Union{Nothing, Vector{Float64}},
+        n_coarse::Int, action_opt::Symbol
+    )
     lo, hi = _action_interval(sdp, s)
-    return _maximize_1d_action(a -> _bellman_q_1d(sdp, s, a, qnodes, qweights, interp, grid,
-                                                  vals, coeffs), lo, hi, n_coarse,
-                               sdp.action_grid, action_opt)
+    return _maximize_1d_action(
+        a -> _bellman_q_1d(
+            sdp, s, a, qnodes, qweights, interp, grid,
+            vals, coeffs
+        ), lo, hi, n_coarse,
+        sdp.action_grid, action_opt
+    )
 end
 
-function _optimize_node_2d(sdp::ContinuousSDP, s::Tuple{Float64,Float64},
-                           qnodes::Vector{Float64}, qweights::Vector{Float64},
-                           interp::Symbol, g1::Vector{Float64}, g2::Vector{Float64},
-                           vals::Matrix{Float64}, coeffs::Union{Nothing,Matrix{Float64}},
-                           n_coarse::Int, action_opt::Symbol)
+function _optimize_node_2d(
+        sdp::ContinuousSDP, s::Tuple{Float64, Float64},
+        qnodes::Vector{Float64}, qweights::Vector{Float64},
+        interp::Symbol, g1::Vector{Float64}, g2::Vector{Float64},
+        vals::Matrix{Float64}, coeffs::Union{Nothing, Matrix{Float64}},
+        n_coarse::Int, action_opt::Symbol
+    )
     lo, hi = _action_interval(sdp, s)
-    return _maximize_1d_action(a -> _bellman_q_2d(sdp, s, a, qnodes, qweights, interp, g1,
-                                                  g2,
-                                                  vals, coeffs), lo, hi, n_coarse,
-                               sdp.action_grid, action_opt)
+    return _maximize_1d_action(
+        a -> _bellman_q_2d(
+            sdp, s, a, qnodes, qweights, interp, g1,
+            g2,
+            vals, coeffs
+        ), lo, hi, n_coarse,
+        sdp.action_grid, action_opt
+    )
 end
 
 """
@@ -485,11 +529,13 @@ Solve a 1D or 2D [`ContinuousSDP`](@ref) by Fitted Value Iteration with Gauss qu
 - `action_opt`: `:continuous` (coarse bracket + golden-section search, default) or `:grid`.
 - Throws [`ConvergenceError`](@ref) if `strict = true` and Bellman residual exceeds `tol`.
 """
-function solve_continuous_sdp(sdp::ContinuousSDP;
-                              n_grid::Union{Integer,Tuple{Integer,Integer}}=51,
-                              n_quad::Integer=11, n_actions::Integer=25,
-                              interpolation::Symbol=:linear, action_opt::Symbol=:continuous,
-                              tol::Real=1e-6, max_iter::Integer=400, strict::Bool=false)
+function solve_continuous_sdp(
+        sdp::ContinuousSDP;
+        n_grid::Union{Integer, Tuple{Integer, Integer}} = 51,
+        n_quad::Integer = 11, n_actions::Integer = 25,
+        interpolation::Symbol = :linear, action_opt::Symbol = :continuous,
+        tol::Real = 1.0e-6, max_iter::Integer = 400, strict::Bool = false
+    )
     interpolation in (:linear, :chebyshev) ||
         throw(ArgumentError("interpolation must be :linear or :chebyshev, got :$interpolation"))
     action_opt in (:continuous, :grid) ||
@@ -503,7 +549,7 @@ function solve_continuous_sdp(sdp::ContinuousSDP;
         ng >= 3 || throw(ArgumentError("n_grid must be at least 3, got $ng"))
         lo, hi = sdp.state_bounds[1]
         grid = interpolation === :chebyshev ? _chebyshev_lobatto_nodes(lo, hi, ng) :
-               collect(range(lo, hi; length=ng))
+            collect(range(lo, hi; length = ng))
         V = zeros(Float64, ng)
         V_new = zeros(Float64, ng)
         A_opt = zeros(Float64, ng)
@@ -517,9 +563,11 @@ function solve_continuous_sdp(sdp::ContinuousSDP;
                 coeffs = _chebyshev_coeffs_1d(V)
             end
             for i in 1:ng
-                a_star, v_star = _optimize_node_1d(sdp, grid[i], qnodes, qweights,
-                                                   interpolation, grid, V, coeffs,
-                                                   Int(n_actions), action_opt)
+                a_star, v_star = _optimize_node_1d(
+                    sdp, grid[i], qnodes, qweights,
+                    interpolation, grid, V, coeffs,
+                    Int(n_actions), action_opt
+                )
                 V_new[i] = v_star
                 A_opt[i] = a_star
             end
@@ -532,21 +580,27 @@ function solve_continuous_sdp(sdp::ContinuousSDP;
         end
         final_coeffs = interpolation === :chebyshev ? _chebyshev_coeffs_1d(V) : nothing
         if !converged && strict
-            throw(ConvergenceError(:solve_continuous_sdp, iters, residual, Float64(tol),
-                                   "continuous SDP did not converge within $max_iter iterations"))
+            throw(
+                ConvergenceError(
+                    :solve_continuous_sdp, iters, residual, Float64(tol),
+                    "continuous SDP did not converge within $max_iter iterations"
+                )
+            )
         end
-        return ContinuousSDPResult(sdp, [grid], V, A_opt, interpolation, final_coeffs,
-                                   qnodes, qweights, iters, residual, converged)
+        return ContinuousSDPResult(
+            sdp, [grid], V, A_opt, interpolation, final_coeffs,
+            qnodes, qweights, iters, residual, converged
+        )
     else
         ng1, ng2 = n_grid isa Integer ? (Int(n_grid), Int(n_grid)) :
-                   (Int(n_grid[1]), Int(n_grid[2]))
+            (Int(n_grid[1]), Int(n_grid[2]))
         (ng1 >= 3 && ng2 >= 3) ||
             throw(ArgumentError("n_grid must be at least 3 per dimension, got ($ng1, $ng2)"))
         b1, b2 = sdp.state_bounds[1], sdp.state_bounds[2]
         g1 = interpolation === :chebyshev ? _chebyshev_lobatto_nodes(b1[1], b1[2], ng1) :
-             collect(range(b1[1], b1[2]; length=ng1))
+            collect(range(b1[1], b1[2]; length = ng1))
         g2 = interpolation === :chebyshev ? _chebyshev_lobatto_nodes(b2[1], b2[2], ng2) :
-             collect(range(b2[1], b2[2]; length=ng2))
+            collect(range(b2[1], b2[2]; length = ng2))
         V = zeros(Float64, ng1, ng2)
         V_new = zeros(Float64, ng1, ng2)
         A_opt = zeros(Float64, ng1, ng2)
@@ -560,9 +614,11 @@ function solve_continuous_sdp(sdp::ContinuousSDP;
                 coeffs = _chebyshev_coeffs_2d(V)
             end
             for j in 1:ng2, i in 1:ng1
-                a_star, v_star = _optimize_node_2d(sdp, (g1[i], g2[j]), qnodes, qweights,
-                                                   interpolation, g1, g2, V, coeffs,
-                                                   Int(n_actions), action_opt)
+                a_star, v_star = _optimize_node_2d(
+                    sdp, (g1[i], g2[j]), qnodes, qweights,
+                    interpolation, g1, g2, V, coeffs,
+                    Int(n_actions), action_opt
+                )
                 V_new[i, j] = v_star
                 A_opt[i, j] = a_star
             end
@@ -575,11 +631,17 @@ function solve_continuous_sdp(sdp::ContinuousSDP;
         end
         final_coeffs = interpolation === :chebyshev ? _chebyshev_coeffs_2d(V) : nothing
         if !converged && strict
-            throw(ConvergenceError(:solve_continuous_sdp, iters, residual, Float64(tol),
-                                   "2D continuous SDP did not converge within $max_iter iterations"))
+            throw(
+                ConvergenceError(
+                    :solve_continuous_sdp, iters, residual, Float64(tol),
+                    "2D continuous SDP did not converge within $max_iter iterations"
+                )
+            )
         end
-        return ContinuousSDPResult(sdp, [g1, g2], V, A_opt, interpolation, final_coeffs,
-                                   qnodes, qweights, iters, residual, converged)
+        return ContinuousSDPResult(
+            sdp, [g1, g2], V, A_opt, interpolation, final_coeffs,
+            qnodes, qweights, iters, residual, converged
+        )
     end
 end
 
@@ -593,49 +655,63 @@ When `greedy = false` (default), interpolates the stored grid policy (and clamps
 action bounds); when `greedy = true`, performs a one-step Bellman lookahead against the
 interpolated value function for maximum accuracy. Returns `(; value, action)`.
 """
-function evaluate_continuous_policy(res::ContinuousSDPResult{<:ContinuousSDP,1}, s::Real;
-                                    greedy::Bool=false)
+function evaluate_continuous_policy(
+        res::ContinuousSDPResult{<:ContinuousSDP, 1}, s::Real;
+        greedy::Bool = false
+    )
     sf = Float64(s)
     grid = res.nodes[1]
-    val = _eval_v_1d(res.interpolation, grid, res.values, res.chebyshev_coeffs,
-                     res.sdp.state_bounds[1], sf)
+    val = _eval_v_1d(
+        res.interpolation, grid, res.values, res.chebyshev_coeffs,
+        res.sdp.state_bounds[1], sf
+    )
     if greedy
-        a_star, v_star = _optimize_node_1d(res.sdp, sf, res.quadrature_nodes,
-                                           res.quadrature_weights, res.interpolation, grid,
-                                           res.values, res.chebyshev_coeffs, 25,
-                                           :continuous)
-        return (; value=v_star, action=a_star)
+        a_star, v_star = _optimize_node_1d(
+            res.sdp, sf, res.quadrature_nodes,
+            res.quadrature_weights, res.interpolation, grid,
+            res.values, res.chebyshev_coeffs, 25,
+            :continuous
+        )
+        return (; value = v_star, action = a_star)
     end
     lo, hi = _action_interval(res.sdp, sf)
     act = clamp(_linear_eval_1d(grid, res.policy_actions, sf), lo, hi)
-    return (; value=val, action=act)
+    return (; value = val, action = act)
 end
 
-function evaluate_continuous_policy(res::ContinuousSDPResult{<:ContinuousSDP,2}, s;
-                                    greedy::Bool=false)
+function evaluate_continuous_policy(
+        res::ContinuousSDPResult{<:ContinuousSDP, 2}, s;
+        greedy::Bool = false
+    )
     st = (Float64(s[1]), Float64(s[2]))
     g1, g2 = res.nodes[1], res.nodes[2]
     b1, b2 = res.sdp.state_bounds[1], res.sdp.state_bounds[2]
-    val = _eval_v_2d(res.interpolation, g1, g2, res.values, res.chebyshev_coeffs, b1, b2,
-                     st[1], st[2])
+    val = _eval_v_2d(
+        res.interpolation, g1, g2, res.values, res.chebyshev_coeffs, b1, b2,
+        st[1], st[2]
+    )
     if greedy
-        a_star, v_star = _optimize_node_2d(res.sdp, st, res.quadrature_nodes,
-                                           res.quadrature_weights, res.interpolation, g1,
-                                           g2,
-                                           res.values, res.chebyshev_coeffs, 25,
-                                           :continuous)
-        return (; value=v_star, action=a_star)
+        a_star, v_star = _optimize_node_2d(
+            res.sdp, st, res.quadrature_nodes,
+            res.quadrature_weights, res.interpolation, g1,
+            g2,
+            res.values, res.chebyshev_coeffs, 25,
+            :continuous
+        )
+        return (; value = v_star, action = a_star)
     end
     lo, hi = _action_interval(res.sdp, st)
     act = clamp(_linear_eval_2d(g1, g2, res.policy_actions, st[1], st[2]), lo, hi)
-    return (; value=val, action=act)
+    return (; value = val, action = act)
 end
 
 function _sample_noise(dist::Distributions.UnivariateDistribution, rng::AbstractRNG)
     return Float64(rand(rng, dist))
 end
-function _sample_noise(rule::Tuple{AbstractVector{<:Real},AbstractVector{<:Real}},
-                       rng::AbstractRNG)
+function _sample_noise(
+        rule::Tuple{AbstractVector{<:Real}, AbstractVector{<:Real}},
+        rng::AbstractRNG
+    )
     idx = _sample_categorical(rule[2], rng)
     return Float64(rule[1][idx])
 end
@@ -648,9 +724,11 @@ Simulate a stochastic trajectory of `res.sdp` under its converged continuous pol
 `horizon` steps starting at `s0`. Returns `(; states, actions, rewards, discounted_return,
 total_return)`.
 """
-function simulate_continuous_sdp(res::ContinuousSDPResult{<:ContinuousSDP,1}, s0::Real;
-                                 horizon::Integer, greedy::Bool=false,
-                                 rng::AbstractRNG=Xoshiro(1))
+function simulate_continuous_sdp(
+        res::ContinuousSDPResult{<:ContinuousSDP, 1}, s0::Real;
+        horizon::Integer, greedy::Bool = false,
+        rng::AbstractRNG = Xoshiro(1)
+    )
     horizon >= 1 || throw(ArgumentError("horizon must be at least 1, got $horizon"))
     H = Int(horizon)
     states = Vector{Float64}(undef, H + 1)
@@ -674,15 +752,17 @@ function simulate_continuous_sdp(res::ContinuousSDPResult{<:ContinuousSDP,1}, s0
         s = Float64(res.sdp.transition(s, a, ε))
         states[t + 1] = s
     end
-    return (; states, actions, rewards, discounted_return=disc_ret, total_return=tot_ret)
+    return (; states, actions, rewards, discounted_return = disc_ret, total_return = tot_ret)
 end
 
-function simulate_continuous_sdp(res::ContinuousSDPResult{<:ContinuousSDP,2}, s0;
-                                 horizon::Integer, greedy::Bool=false,
-                                 rng::AbstractRNG=Xoshiro(1))
+function simulate_continuous_sdp(
+        res::ContinuousSDPResult{<:ContinuousSDP, 2}, s0;
+        horizon::Integer, greedy::Bool = false,
+        rng::AbstractRNG = Xoshiro(1)
+    )
     horizon >= 1 || throw(ArgumentError("horizon must be at least 1, got $horizon"))
     H = Int(horizon)
-    states = Vector{Tuple{Float64,Float64}}(undef, H + 1)
+    states = Vector{Tuple{Float64, Float64}}(undef, H + 1)
     actions = Vector{Float64}(undef, H)
     rewards = Vector{Float64}(undef, H)
     s = (Float64(s0[1]), Float64(s0[2]))
@@ -704,7 +784,7 @@ function simulate_continuous_sdp(res::ContinuousSDPResult{<:ContinuousSDP,2}, s0
         s = (Float64(sn[1]), Float64(sn[2]))
         states[t + 1] = s
     end
-    return (; states, actions, rewards, discounted_return=disc_ret, total_return=tot_ret)
+    return (; states, actions, rewards, discounted_return = disc_ret, total_return = tot_ret)
 end
 
 """
@@ -723,8 +803,10 @@ optimal harvest policy is `h*(X) = max(0, X - S*)`.
 Returns `0.0` if `df(bracket[1]) ≤ 1 / γ` (immediate depletion is optimal) and solves
 `df(S) - 1 / γ = 0` by exact bisection on `bracket` otherwise.
 """
-function reed_optimal_escapement(f, df, γ::Real; bracket::Tuple{Real,Real}=(1e-6, 1e6),
-                                 tol::Real=1e-12)
+function reed_optimal_escapement(
+        f, df, γ::Real; bracket::Tuple{Real, Real} = (1.0e-6, 1.0e6),
+        tol::Real = 1.0e-12
+    )
     (isfinite(γ) && 0.0 < γ < 1.0) ||
         throw(ArgumentError("discount γ must lie in (0, 1), got $γ"))
     lo, hi = Float64(bracket[1]), Float64(bracket[2])

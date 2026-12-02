@@ -20,27 +20,31 @@ Construct via either:
 See also [`geometric_binomial_stopping`](@ref), [`solve_optimal_stopping`](@ref), and
 [`option_value_of_waiting`](@ref).
 """
-struct OptimalStoppingProblem{M,T,N,SP,CP}
+struct OptimalStoppingProblem{M, T, N, SP, CP}
     mode::M # Val{:discrete} or Val{:continuous}
-    states::Union{Nothing,Vector{Symbol}}
-    state_values::Union{Nothing,Vector{Float64}}
-    state_bounds::Union{Nothing,Tuple{Float64,Float64}}
+    states::Union{Nothing, Vector{Symbol}}
+    state_values::Union{Nothing, Vector{Float64}}
+    state_bounds::Union{Nothing, Tuple{Float64, Float64}}
     transition::T
     noise_dist::N
     stop_payoff::SP
     continue_payoff::CP
     discount::Float64
-    horizon::Union{Nothing,Int}
+    horizon::Union{Nothing, Int}
 end
 
-function OptimalStoppingProblem(states::AbstractVector,
-                                transition::AbstractMatrix{<:Real},
-                                stop_payoff::AbstractVector{<:Real},
-                                continue_payoff::AbstractVector{<:Real}=zeros(Float64,
-                                                                              length(states));
-                                discount::Real=0.95,
-                                horizon::Union{Nothing,Integer}=nothing,
-                                state_values::Union{Nothing,AbstractVector{<:Real}}=nothing)
+function OptimalStoppingProblem(
+        states::AbstractVector,
+        transition::AbstractMatrix{<:Real},
+        stop_payoff::AbstractVector{<:Real},
+        continue_payoff::AbstractVector{<:Real} = zeros(
+            Float64,
+            length(states)
+        );
+        discount::Real = 0.95,
+        horizon::Union{Nothing, Integer} = nothing,
+        state_values::Union{Nothing, AbstractVector{<:Real}} = nothing
+    )
     st = _check_unique_labels(states, "states", MDPDomainError)
     ns = length(st)
     size(transition) == (ns, ns) ||
@@ -71,15 +75,19 @@ function OptimalStoppingProblem(states::AbstractVector,
             throw(ArgumentError("state_values length $(length(state_values)) != $ns"))
         Float64.(state_values)
     end
-    return OptimalStoppingProblem(Val(:discrete), st, sv, nothing,
-                                  Matrix{Float64}(transition),
-                                  nothing, Float64.(stop_payoff), Float64.(continue_payoff),
-                                  Float64(discount), h)
+    return OptimalStoppingProblem(
+        Val(:discrete), st, sv, nothing,
+        Matrix{Float64}(transition),
+        nothing, Float64.(stop_payoff), Float64.(continue_payoff),
+        Float64(discount), h
+    )
 end
 
-function OptimalStoppingProblem(; state_bounds::Tuple{Real,Real}, transition, noise_dist,
-                                stop_payoff, continue_payoff=x -> 0.0, discount::Real=0.95,
-                                horizon::Union{Nothing,Integer}=nothing)
+function OptimalStoppingProblem(;
+        state_bounds::Tuple{Real, Real}, transition, noise_dist,
+        stop_payoff, continue_payoff = x -> 0.0, discount::Real = 0.95,
+        horizon::Union{Nothing, Integer} = nothing
+    )
     lo, hi = Float64(state_bounds[1]), Float64(state_bounds[2])
     (isfinite(lo) && isfinite(hi) && lo < hi) ||
         throw(ArgumentError("state_bounds must satisfy lo < hi and be finite"))
@@ -93,10 +101,12 @@ function OptimalStoppingProblem(; state_bounds::Tuple{Real,Real}, transition, no
         horizon >= 1 || throw(ArgumentError("horizon must be at least 1, got $horizon"))
         Int(horizon)
     end
-    return OptimalStoppingProblem(Val(:continuous), nothing, nothing, (lo, hi), transition,
-                                  noise_dist, stop_payoff, continue_payoff,
-                                  Float64(discount),
-                                  h)
+    return OptimalStoppingProblem(
+        Val(:continuous), nothing, nothing, (lo, hi), transition,
+        noise_dist, stop_payoff, continue_payoff,
+        Float64(discount),
+        h
+    )
 end
 
 """
@@ -112,10 +122,12 @@ Returns `(; total_value, immediate_npv, continue_value, option_value, action,
 terminal_states, lattice_values, stop_region)` where `total_value = immediate_npv + option_value`
 and `option_value ≥ 0` is the exact real-option value of waiting at `x0`.
 """
-function geometric_binomial_stopping(; x0::Real, drift::Real, volatility::Real,
-                                     dt::Real=1.0,
-                                     horizon::Integer, stop_payoff,
-                                     continue_payoff=x -> 0.0, discount::Real=0.95)
+function geometric_binomial_stopping(;
+        x0::Real, drift::Real, volatility::Real,
+        dt::Real = 1.0,
+        horizon::Integer, stop_payoff,
+        continue_payoff = x -> 0.0, discount::Real = 0.95
+    )
     x0 > 0 || throw(ArgumentError("x0 must be positive, got $x0"))
     volatility >= 0 ||
         throw(ArgumentError("volatility must be nonnegative, got $volatility"))
@@ -170,8 +182,10 @@ function geometric_binomial_stopping(; x0::Real, drift::Real, volatility::Real,
     tot = V[1]
     opt = max(0.0, tot - imm)
     act = imm >= cont0 ? :act_now : :wait
-    return (; total_value=tot, immediate_npv=imm, continue_value=cont0, option_value=opt,
-            action=act, terminal_states, lattice_values, stop_region)
+    return (;
+        total_value = tot, immediate_npv = imm, continue_value = cont0, option_value = opt,
+        action = act, terminal_states, lattice_values, stop_region,
+    )
 end
 
 """
@@ -198,23 +212,25 @@ struct OptimalStoppingResult
     continue_values::Vector{Float64}
     option_values::Vector{Float64}
     stop_now::BitVector
-    stopping_threshold::Union{Nothing,Float64}
-    state_grid::Union{Nothing,Vector{Float64}}
-    states::Union{Nothing,Vector{Symbol}}
+    stopping_threshold::Union{Nothing, Float64}
+    state_grid::Union{Nothing, Vector{Float64}}
+    states::Union{Nothing, Vector{Symbol}}
     iterations::Int
     residual::Float64
     converged::Bool
 end
 
-function _find_stopping_threshold(grid::Union{Nothing,Vector{Float64}},
-                                  diff::Vector{Float64})
+function _find_stopping_threshold(
+        grid::Union{Nothing, Vector{Float64}},
+        diff::Vector{Float64}
+    )
     grid === nothing && return nothing
     length(grid) < 2 && return nothing
     for i in 1:(length(grid) - 1)
         d0, d1 = diff[i], diff[i + 1]
         if (d0 <= 0.0 && d1 >= 0.0) || (d0 >= 0.0 && d1 <= 0.0)
             denom = d1 - d0
-            abs(denom) <= 1e-15 && return grid[i]
+            abs(denom) <= 1.0e-15 && return grid[i]
             return grid[i] - d0 * (grid[i + 1] - grid[i]) / denom
         end
     end
@@ -229,10 +245,12 @@ Solve an [`OptimalStoppingProblem`](@ref) (either finite Markov or continuous 1D
 Bellman dynamic programming, decomposing total value into immediate stopping NPV plus the
 nonnegative real-option value of waiting.
 """
-function solve_optimal_stopping(prob::OptimalStoppingProblem{Val{:discrete}};
-                                tol::Real=1e-10,
-                                max_iter::Integer=10_000, n_grid::Integer=81,
-                                n_quad::Integer=11, strict::Bool=false)
+function solve_optimal_stopping(
+        prob::OptimalStoppingProblem{Val{:discrete}};
+        tol::Real = 1.0e-10,
+        max_iter::Integer = 10_000, n_grid::Integer = 81,
+        n_quad::Integer = 11, strict::Bool = false
+    )
     T = prob.transition::Matrix{Float64}
     Pt = permutedims(T)
     S = prob.stop_payoff::Vector{Float64}
@@ -264,26 +282,34 @@ function solve_optimal_stopping(prob::OptimalStoppingProblem{Val{:discrete}};
             end
         end
         if !converged && strict
-            throw(ConvergenceError(:solve_optimal_stopping, iters, residual, Float64(tol),
-                                   "optimal stopping did not converge within $max_iter iterations"))
+            throw(
+                ConvergenceError(
+                    :solve_optimal_stopping, iters, residual, Float64(tol),
+                    "optimal stopping did not converge within $max_iter iterations"
+                )
+            )
         end
         C = c .+ γ .* (Pt * V)
     end
     opt = max.(0.0, V .- S)
-    stop_now = BitVector(S .>= C .- 1e-12)
+    stop_now = BitVector(S .>= C .- 1.0e-12)
     thresh = _find_stopping_threshold(prob.state_values, S .- C)
-    return OptimalStoppingResult(V, copy(S), C, opt, stop_now, thresh,
-                                 prob.state_values === nothing ? nothing :
-                                 copy(prob.state_values), copy(prob.states::Vector{Symbol}),
-                                 iters, residual, converged)
+    return OptimalStoppingResult(
+        V, copy(S), C, opt, stop_now, thresh,
+        prob.state_values === nothing ? nothing :
+            copy(prob.state_values), copy(prob.states::Vector{Symbol}),
+        iters, residual, converged
+    )
 end
 
-function solve_optimal_stopping(prob::OptimalStoppingProblem{Val{:continuous}};
-                                tol::Real=1e-8, max_iter::Integer=2_000,
-                                n_grid::Integer=81, n_quad::Integer=11, strict::Bool=false)
+function solve_optimal_stopping(
+        prob::OptimalStoppingProblem{Val{:continuous}};
+        tol::Real = 1.0e-8, max_iter::Integer = 2_000,
+        n_grid::Integer = 81, n_quad::Integer = 11, strict::Bool = false
+    )
     n_grid >= 5 || throw(ArgumentError("n_grid must be at least 5, got $n_grid"))
-    lo, hi = prob.state_bounds::Tuple{Float64,Float64}
-    grid = collect(range(lo, hi; length=Int(n_grid)))
+    lo, hi = prob.state_bounds::Tuple{Float64, Float64}
+    grid = collect(range(lo, hi; length = Int(n_grid)))
     qnodes, qweights = quadrature_rule(prob.noise_dist, Int(n_quad))
     S = Float64[Float64(prob.stop_payoff(x)) for x in grid]
     c = Float64[Float64(prob.continue_payoff(x)) for x in grid]
@@ -327,16 +353,22 @@ function solve_optimal_stopping(prob::OptimalStoppingProblem{Val{:continuous}};
             end
         end
         if !converged && strict
-            throw(ConvergenceError(:solve_optimal_stopping, iters, residual, Float64(tol),
-                                   "continuous optimal stopping did not converge"))
+            throw(
+                ConvergenceError(
+                    :solve_optimal_stopping, iters, residual, Float64(tol),
+                    "continuous optimal stopping did not converge"
+                )
+            )
         end
         C = c .+ γ .* (Pt * V)
     end
     opt = max.(0.0, V .- S)
-    stop_now = BitVector(S .>= C .- 1e-12)
+    stop_now = BitVector(S .>= C .- 1.0e-12)
     thresh = _find_stopping_threshold(grid, S .- C)
-    return OptimalStoppingResult(V, S, C, opt, stop_now, thresh, grid, nothing, iters,
-                                 residual, converged)
+    return OptimalStoppingResult(
+        V, S, C, opt, stop_now, thresh, grid, nothing, iters,
+        residual, converged
+    )
 end
 
 """
@@ -368,8 +400,10 @@ function option_value_of_waiting(res::OptimalStoppingResult, idx::Integer)
         cv = res.continue_values[idx]
         opt = res.option_values[idx]
         act = res.stop_now[idx] ? :act_now : :wait
-        return (; total_value=tot, immediate_npv=imm, continue_value=cv, option_value=opt,
-                action=act)
+        return (;
+            total_value = tot, immediate_npv = imm, continue_value = cv, option_value = opt,
+            action = act,
+        )
     end
     return option_value_of_waiting(res, Float64(idx))
 end
@@ -382,9 +416,11 @@ function option_value_of_waiting(res::OptimalStoppingResult, x::AbstractFloat)
     cv = _linear_eval_1d(grid, res.continue_values, Float64(x))
     tot = max(imm, cv)
     opt = max(0.0, tot - imm)
-    act = imm >= cv - 1e-12 ? :act_now : :wait
-    return (; total_value=tot, immediate_npv=imm, continue_value=cv, option_value=opt,
-            action=act)
+    act = imm >= cv - 1.0e-12 ? :act_now : :wait
+    return (;
+        total_value = tot, immediate_npv = imm, continue_value = cv, option_value = opt,
+        action = act,
+    )
 end
 
 function option_value_of_waiting(prob::OptimalStoppingProblem, s; kwargs...)
