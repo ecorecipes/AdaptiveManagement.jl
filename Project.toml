@@ -1,6 +1,6 @@
 name = "AdaptiveManagement"
 uuid = "c304ce9d-983b-4867-9f5f-514f7a675d01"
-version = "0.1.1"
+version = "0.1.2"
 authors = ["Simon Frost"]
 
 [deps]
