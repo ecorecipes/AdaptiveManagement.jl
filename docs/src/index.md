@@ -58,8 +58,8 @@ julia> round(reed_optimal_escapement(S -> a * S / (1 + b * S),
   in rows and current states in columns, matching `DecisionAnalysis.jl` and `FiniteKernels.jl`.
 - **Action-by-state rewards.** Reward matrices `R[a, s]` and constraint cost matrices
   `C[a, s]` put actions in rows and states in columns, matching `DecisionAnalysis.PayoffTable`.
-- **Observation timing (`signal_of`).** `:next` (default, standard POMDP and Chadès et al.
-  2008) emits observations from `s′` after transition `T[a]`; `:current` emits observations
+- **Observation timing (`signal_of`).** `:next` (default, standard POMDP and Chadès et al. 2008)
+  emits observations from `s′` after transition `T[a]`; `:current` emits observations
   from `s` before transition `T[a]`, matching `DecisionAnalysis.adaptive_management`.
 - **Reproducible randomness.** All simulations and randomised solvers accept an `AbstractRNG`
   defaulting to a seeded `Random.Xoshiro`.
