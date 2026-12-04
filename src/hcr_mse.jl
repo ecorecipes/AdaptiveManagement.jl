@@ -397,6 +397,16 @@ Fields:
   `collapse_threshold`.
 - `terminal_biomass::Float64`, `terminal_biomass_se::Float64`: mean terminal biomass `B_H`
   and its Monte Carlo SE.
+- `resilience_trajectories::Union{Nothing, Matrix{Float64}}`: `(n_replicates, horizon)`
+  latent resilience trajectories when `resilience_fn` is passed to [`run_mse`](@ref), or
+  `nothing` otherwise.
+- `guardrail_threshold::Float64`, `guardrail_min_prob::Float64`: Safe Minimum Standard
+  threshold and minimum required satisfaction probability.
+- `guardrail_satisfaction_prob::Union{Nothing, Float64}`: empirical fraction of
+  replicate-periods meeting `resilience ≥ guardrail_threshold`, or `nothing` when
+  `resilience_fn === nothing`.
+- `coerced_resilience_flag::Bool`: `true` iff `resilience_fn` was supplied and
+  `guardrail_satisfaction_prob < guardrail_min_prob`.
 """
 struct MSEResult
     procedure_name::Symbol
@@ -421,6 +431,116 @@ struct MSEResult
     replicate_collapsed::BitVector
     replicate_terminal_biomass::Vector{Float64}
     replicate_model_index::Vector{Int}
+    resilience_trajectories::Union{Nothing, Matrix{Float64}}
+    guardrail_threshold::Float64
+    guardrail_min_prob::Float64
+    guardrail_satisfaction_prob::Union{Nothing, Float64}
+    coerced_resilience_flag::Bool
+end
+
+function MSEResult(
+        procedure_name::Symbol, om_name::Symbol, horizon::Int, n_replicates::Int,
+        biomass::Matrix{Float64}, catches::Matrix{Float64}, observations::Matrix{Float64},
+        mean_yield::Float64, yield_se::Float64, aav::Float64,
+        p_above_bmsy::Float64, p_below_blim::Float64, collapse_probability::Float64,
+        terminal_biomass::Float64, terminal_biomass_se::Float64,
+        replicate_yields::Vector{Float64}, replicate_aavs::Vector{Float64},
+        replicate_p_above_bmsy::Vector{Float64}, replicate_p_below_blim::Vector{Float64},
+        replicate_collapsed::BitVector, replicate_terminal_biomass::Vector{Float64},
+        replicate_model_index::Vector{Int}
+    )
+    return MSEResult(
+        procedure_name, om_name, horizon, n_replicates,
+        biomass, catches, observations,
+        mean_yield, yield_se, aav,
+        p_above_bmsy, p_below_blim, collapse_probability,
+        terminal_biomass, terminal_biomass_se,
+        replicate_yields, replicate_aavs,
+        replicate_p_above_bmsy, replicate_p_below_blim,
+        replicate_collapsed, replicate_terminal_biomass,
+        replicate_model_index,
+        nothing, 0.0, 0.8, nothing, false
+    )
+end
+
+"""
+    mse_resilience_summary(r::MSEResult) -> NamedTuple
+
+Summarise latent-resilience guardrail tracking for an [`MSEResult`](@ref).
+
+When `r` was produced without `resilience_fn`, returns `(; tracked = false, ...)` with
+`nothing` for trajectory metrics and `coerced_resilience_flag = false`. When
+`resilience_fn` was provided to [`run_mse`](@ref), returns `(; tracked = true,
+procedure_name, om_name, guardrail_threshold, guardrail_min_prob,
+guardrail_satisfaction_prob, guardrail_breach_prob, coerced_resilience_flag,
+mean_resilience, min_resilience, terminal_resilience, mean_resilience_trajectory,
+step_satisfaction_probs, replicate_satisfaction_probs, replicate_any_breach_prob)`.
+"""
+function mse_resilience_summary(r::MSEResult)
+    R = r.resilience_trajectories
+    if R === nothing
+        return (;
+            tracked = false,
+            procedure_name = r.procedure_name,
+            om_name = r.om_name,
+            guardrail_threshold = r.guardrail_threshold,
+            guardrail_min_prob = r.guardrail_min_prob,
+            guardrail_satisfaction_prob = nothing,
+            guardrail_breach_prob = nothing,
+            coerced_resilience_flag = false,
+            mean_resilience = nothing,
+            min_resilience = nothing,
+            terminal_resilience = nothing,
+            mean_resilience_trajectory = nothing,
+            step_satisfaction_probs = nothing,
+            replicate_satisfaction_probs = nothing,
+            replicate_any_breach_prob = nothing,
+        )
+    end
+    τ = r.guardrail_threshold
+    sat = r.guardrail_satisfaction_prob === nothing ?
+        Float64(mean(v -> v >= τ, R)) : r.guardrail_satisfaction_prob
+    nr, nt = size(R)
+    step_sat = Vector{Float64}(undef, nt)
+    for t in 1:nt
+        cnt = 0
+        for i in 1:nr
+            R[i, t] >= τ && (cnt += 1)
+        end
+        step_sat[t] = cnt / nr
+    end
+    rep_sat = Vector{Float64}(undef, nr)
+    any_breach_cnt = 0
+    for i in 1:nr
+        cnt = 0
+        breached = false
+        for t in 1:nt
+            if R[i, t] >= τ
+                cnt += 1
+            else
+                breached = true
+            end
+        end
+        rep_sat[i] = cnt / nt
+        breached && (any_breach_cnt += 1)
+    end
+    return (;
+        tracked = true,
+        procedure_name = r.procedure_name,
+        om_name = r.om_name,
+        guardrail_threshold = τ,
+        guardrail_min_prob = r.guardrail_min_prob,
+        guardrail_satisfaction_prob = sat,
+        guardrail_breach_prob = 1.0 - sat,
+        coerced_resilience_flag = r.coerced_resilience_flag,
+        mean_resilience = Float64(mean(R)),
+        min_resilience = Float64(minimum(R)),
+        terminal_resilience = Float64(mean(view(R, :, nt))),
+        mean_resilience_trajectory = vec(mean(R; dims = 1)),
+        step_satisfaction_probs = step_sat,
+        replicate_satisfaction_probs = rep_sat,
+        replicate_any_breach_prob = any_breach_cnt / nr,
+    )
 end
 
 """
@@ -577,11 +697,21 @@ function _default_proc_name(proc)
     return :CustomProcedure
 end
 
-function _run_single_mse_replicate(
+function _eval_mse_resilience(f, state_pre, state_post, real_catch::Float64, p)
+    if applicable(f, state_pre, real_catch, p)
+        return Float64(f(state_pre, real_catch, p))
+    elseif applicable(f, state_pre, real_catch)
+        return Float64(f(state_pre, real_catch))
+    else
+        return Float64(f(state_post))
+    end
+end
+
+function _run_single_mse_replicate_core(
         om::OperatingModel, procedure,
         obs_model::ObservationErrorModel,
         impl_model::ImplementationErrorModel, horizon::Int,
-        rep_seed::UInt64
+        rep_seed::UInt64, resilience_fn
     )
     # Split independent RNG streams so OM process noise, obs noise, impl noise, and MP
     # stay CRN-aligned across procedures!
@@ -599,6 +729,7 @@ function _run_single_mse_replicate(
     B_traj = Vector{Float64}(undef, horizon + 1)
     C_traj = Vector{Float64}(undef, horizon)
     O_traj = Vector{Float64}(undef, horizon)
+    R_traj = resilience_fn === nothing ? nothing : Vector{Float64}(undef, horizon)
     B_traj[1] = Float64(om.biomass_fn(state))
 
     obs1 = Float64(obs_model.observe(B_traj[1], rng_obs))
@@ -610,9 +741,25 @@ function _run_single_mse_replicate(
         target_catch, mp_state = _step_procedure(procedure, obs, t, mp_state, rng_mp)
         real_catch = Float64(impl_model.implement(target_catch, B_traj[t], rng_impl))
         C_traj[t] = real_catch
-        state = om.step(state, real_catch, p, rng_model)
+        state_prev = state
+        state = om.step(state_prev, real_catch, p, rng_model)
         B_traj[t + 1] = max(0.0, Float64(om.biomass_fn(state)))
+        if resilience_fn !== nothing && R_traj !== nothing
+            R_traj[t] = _eval_mse_resilience(resilience_fn, state_prev, state, real_catch, p)
+        end
     end
+    return B_traj, C_traj, O_traj, model_idx, R_traj
+end
+
+function _run_single_mse_replicate(
+        om::OperatingModel, procedure,
+        obs_model::ObservationErrorModel,
+        impl_model::ImplementationErrorModel, horizon::Int,
+        rep_seed::UInt64
+    )
+    B_traj, C_traj, O_traj, model_idx, _ = _run_single_mse_replicate_core(
+        om, procedure, obs_model, impl_model, horizon, rep_seed, nothing
+    )
     return B_traj, C_traj, O_traj, model_idx
 end
 
@@ -633,7 +780,9 @@ end
             obs_model = ObservationErrorModel(; cv = 0.0),
             impl_model = ImplementationErrorModel(; cv = 0.0),
             horizon = 30, n_replicates = 100,
-            procedure_name = nothing, seed = 1) -> MSEResult
+            procedure_name = nothing, seed = 1,
+            resilience_fn = nothing, guardrail_threshold = 0.0,
+            guardrail_min_prob = 0.8) -> MSEResult
 
 Execute closed-loop Management Strategy Evaluation coupling `om` → `obs_model` → `procedure`
 → `impl_model` → `om` over `n_replicates` replicates of length `horizon` using seeded
@@ -641,22 +790,42 @@ Execute closed-loop Management Strategy Evaluation coupling `om` → `obs_model`
 
 `procedure` may be any [`AbstractHCR`](@ref), an [`EcologicalMPC`](@ref), an
 [`MPCProcedure`](@ref), a [`POMDPProcedure`](@ref), or a callable `(obs, t, rng) -> catch`.
+
+Optionally supply `resilience_fn` to track a latent ecological resilience metric alongside
+closed-loop biomass and catch without altering the CRN simulation streams:
+- `resilience_fn(state, realized_catch, params) -> Real` (or 2-arg `(state, realized_catch)`
+  evaluated on pre-step state and realised catch, or 1-arg `(next_state,)` evaluated on the
+  post-step state).
+- `guardrail_threshold`: minimum acceptable resilience threshold `τ` (default `0.0`).
+- `guardrail_min_prob`: minimum required empirical satisfaction probability `c ∈ [0, 1]`
+  (default `0.8`); sets `coerced_resilience_flag = true` on the returned [`MSEResult`](@ref)
+  whenever `guardrail_satisfaction_prob < guardrail_min_prob`.
 """
 function run_mse(
         om::OperatingModel, procedure;
         obs_model::ObservationErrorModel = ObservationErrorModel(; cv = 0.0),
         impl_model::ImplementationErrorModel = ImplementationErrorModel(; cv = 0.0),
         horizon::Integer = 30, n_replicates::Integer = 100,
-        procedure_name::Union{Nothing, Symbol} = nothing, seed::Integer = 1
+        procedure_name::Union{Nothing, Symbol} = nothing, seed::Integer = 1,
+        resilience_fn = nothing,
+        guardrail_threshold::Real = 0.0,
+        guardrail_min_prob::Real = 0.8
     )
     horizon >= 1 || throw(ArgumentError("horizon must be at least 1, got $horizon"))
     n_replicates >= 1 ||
         throw(ArgumentError("n_replicates must be at least 1, got $n_replicates"))
+    isfinite(guardrail_threshold) ||
+        throw(ArgumentError("guardrail_threshold must be finite, got $guardrail_threshold"))
+    (isfinite(guardrail_min_prob) && 0.0 <= guardrail_min_prob <= 1.0) ||
+        throw(ArgumentError("guardrail_min_prob must lie in [0, 1], got $guardrail_min_prob"))
     H, R = Int(horizon), Int(n_replicates)
+    τ = Float64(guardrail_threshold)
+    c_min = Float64(guardrail_min_prob)
     pname = procedure_name === nothing ? _default_proc_name(procedure) : procedure_name
     B = Matrix{Float64}(undef, R, H + 1)
     C = Matrix{Float64}(undef, R, H)
     O = Matrix{Float64}(undef, R, H)
+    R_mat = resilience_fn === nothing ? nothing : Matrix{Float64}(undef, R, H)
     rep_yields = Vector{Float64}(undef, R)
     rep_aavs = Vector{Float64}(undef, R)
     rep_above = Vector{Float64}(undef, R)
@@ -668,14 +837,15 @@ function run_mse(
     base_seed = UInt64(mod(seed, typemax(Int64)))
     for r in 1:R
         rep_seed = hash((base_seed, UInt64(r)))
-        bt, ct, ot, midx = _run_single_mse_replicate(
-            om, procedure, obs_model, impl_model,
-            H,
-            rep_seed
+        bt, ct, ot, midx, rt = _run_single_mse_replicate_core(
+            om, procedure, obs_model, impl_model, H, rep_seed, resilience_fn
         )
         B[r, :] = bt
         C[r, :] = ct
         O[r, :] = ot
+        if R_mat !== nothing && rt !== nothing
+            R_mat[r, :] = rt
+        end
         rep_yields[r] = mean(ct)
         rep_aavs[r] = _compute_aav(ct)
         b_post = view(bt, 2:(H + 1))
@@ -689,11 +859,22 @@ function run_mse(
     yse = R > 1 ? std(rep_yields) / sqrt(R) : 0.0
     tb = mean(rep_term)
     tbse = R > 1 ? std(rep_term) / sqrt(R) : 0.0
+    sat_prob = if R_mat === nothing
+        nothing
+    else
+        ok_cnt = 0
+        for v in R_mat
+            v >= τ && (ok_cnt += 1)
+        end
+        ok_cnt / length(R_mat)
+    end
+    coerced = sat_prob !== nothing && sat_prob < c_min - 1.0e-12
     return MSEResult(
         pname, om.name, H, R, B, C, O, my, yse, mean(rep_aavs),
         mean(rep_above),
         mean(rep_below), mean(rep_coll), tb, tbse, rep_yields, rep_aavs,
-        rep_above, rep_below, rep_coll, rep_term, rep_midx
+        rep_above, rep_below, rep_coll, rep_term, rep_midx,
+        R_mat, τ, c_min, sat_prob, coerced
     )
 end
 

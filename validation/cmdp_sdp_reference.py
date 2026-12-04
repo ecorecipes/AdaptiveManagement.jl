@@ -290,6 +290,117 @@ def binomial_stopping_py(x0, drift, vol, dt, horizon, strike, discount):
     }
 
 
+def solve_guardrailed_cmdp_lp(T_list, R, mu0, scores_list, thresholds, min_probs, gamma):
+    """Independent chance-constrained guardrailed CMDP LP + exact duals via scipy.optimize.linprog."""
+    na, ns = R.shape
+    nvar = na * ns
+    c = -R.reshape(nvar)
+
+    # Flow conservation: sum_a x[a, s'] - gamma * sum_{a,s} T[a][s', s] x[a, s] = mu0[s']
+    A_eq = np.zeros((ns, nvar))
+    for s2 in range(ns):
+        for a in range(na):
+            A_eq[s2, a * ns + s2] += 1.0
+            for s in range(ns):
+                A_eq[s2, a * ns + s] -= gamma * T_list[a][s2, s]
+    b_eq = np.asarray(mu0, dtype=float)
+
+    # Unconstrained value via LP (no guardrails)
+    res_unc = linprog(c, A_eq=A_eq, b_eq=b_eq, bounds=(0.0, None), method="highs")
+    unc_val = float(-res_unc.fun)
+
+    # Guardrail chance constraints: (1 - gamma) * sum_{a,s} I(R_k[a,s] >= tau_k) x[a,s] >= c_k
+    # <=> -(1 - gamma) * I_k . x <= -c_k
+    inds = [(np.asarray(S, dtype=float) >= float(tau)).astype(float) for S, tau in zip(scores_list, thresholds)]
+    A_ub = np.vstack([-(1.0 - gamma) * ind.reshape(1, nvar) for ind in inds])
+    b_ub = -np.asarray(min_probs, dtype=float)
+
+    res = linprog(
+        c, A_ub=A_ub, b_ub=b_ub, A_eq=A_eq, b_eq=b_eq, bounds=(0.0, None), method="highs"
+    )
+    if not res.success:
+        return {
+            "feasible": False,
+            "unconstrained_value": unc_val,
+            "status": res.message,
+        }
+
+    X = np.maximum(res.x.reshape(na, ns), 0.0)
+    obj = float(-res.fun)
+    sat_probs = [float((1.0 - gamma) * np.sum(ind * X)) for ind in inds]
+    shadow_prices = [float(max(0.0, -m)) for m in res.ineqlin.marginals]
+    flow_duals = [float(-m) for m in res.eqlin.marginals]
+    pi_mat = np.zeros((na, ns))
+    is_rand = False
+    for s in range(ns):
+        col_sum = float(np.sum(X[:, s]))
+        if col_sum > 1e-12:
+            pi_mat[:, s] = X[:, s] / col_sum
+            if float(np.max(pi_mat[:, s])) < 1.0 - 1e-6:
+                is_rand = True
+        else:
+            pi_mat[int(np.argmax(R[:, s])), s] = 1.0
+    return {
+        "feasible": True,
+        "unconstrained_value": unc_val,
+        "guardrailed_value": obj,
+        "shadow_cost": float(max(0.0, unc_val - obj)),
+        "shadow_prices": shadow_prices,
+        "flow_duals": flow_duals,
+        "satisfaction_probabilities": sat_probs,
+        "occupation_measure": X.tolist(),
+        "policy_probabilities": pi_mat.tolist(),
+        "is_randomized": is_rand,
+    }
+
+
+def solve_risk_sensitive_py(T_list, R, gamma, mode="entropic", theta=-0.5, alpha=0.2, tol=1e-12):
+    """Independent Python risk-sensitive Bellman value iteration (entropic & coherent lower CVaR)."""
+    na, ns = R.shape
+    V = np.zeros(ns, dtype=float)
+    stop_tol = tol if gamma == 0.0 else min(tol, tol * (1.0 - gamma) / (2.0 * gamma))
+    pol = np.zeros(ns, dtype=int)
+    for _ in range(20000):
+        Q = np.zeros((na, ns), dtype=float)
+        order = np.argsort(V)
+        for a in range(na):
+            Ta = T_list[a]
+            for s in range(ns):
+                p = Ta[:, s]
+                if mode == "entropic":
+                    if abs(theta) <= 1e-12:
+                        ce = float(p @ V)
+                    else:
+                        mask = p > 0.0
+                        z = theta * V[mask]
+                        m = float(np.max(z))
+                        ce = (m + math.log(float(np.sum(p[mask] * np.exp(z - m))))) / theta
+                else:
+                    if alpha >= 1.0 - 1e-15:
+                        ce = float(p @ V)
+                    else:
+                        rem = alpha
+                        wsum = 0.0
+                        for idx in order:
+                            pi = float(p[idx])
+                            if pi <= 0.0:
+                                continue
+                            take = min(pi, rem)
+                            wsum += take * float(V[idx])
+                            rem -= take
+                            if rem <= 1e-15:
+                                break
+                        ce = wsum / alpha
+                Q[a, s] = R[a, s] + gamma * ce
+        V_new = np.max(Q, axis=0)
+        pol = np.argmax(Q, axis=0) + 1
+        if float(np.max(np.abs(V_new - V))) <= stop_tol:
+            V = V_new
+            break
+        V = V_new
+    return {"values": V.tolist(), "policy": [int(a) for a in pol]}
+
+
 def main():
     root = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
     out_dir = os.path.join(root, "test", "fixtures", "validation")
@@ -353,6 +464,51 @@ def main():
         for vol in (0.05, 0.12, 0.20, 0.30, 0.40)
     ]
 
+    # 5. Guardrailed CMDPs (chance-constrained occupation-measure LP + exact duals)
+    Rg3 = np.array([[25.0, 65.0, 120.0], [10.0, 44.0, 88.0], [-10.0, 22.0, 65.0]])
+    Res3 = np.array([[0.10, 0.40, 0.70], [0.50, 0.80, 0.95], [0.85, 0.95, 1.00]])
+    guardrail_3state = {
+        f"{c:.2f}": solve_guardrailed_cmdp_lp(
+            T3, Rg3, [0.5, 0.3, 0.2], [Res3], [0.75], [c], 0.9
+        )
+        for c in (0.35, 0.70, 0.85, 0.95, 1.00)
+    }
+
+    # Dual-guardrail 4-state Marescot-style CMDP (both guardrails simultaneously binding!)
+    Rm_g = np.array([
+        [0.0, 40.0, 90.0, 140.0],
+        [-12.0, 24.0, 72.0, 120.0],
+        [-18.0, 20.0, 66.0, 114.0],
+        [-45.0, -10.0, 28.0, 75.0],
+    ])
+    Res_m1 = np.array([
+        [0.0, 0.20, 0.40, 0.60],
+        [0.0, 0.85, 0.90, 0.95],
+        [0.0, 0.30, 0.45, 0.60],
+        [0.0, 0.90, 0.95, 1.00],
+    ])
+    Res_m2 = np.array([
+        [0.0, 0.20, 0.40, 0.55],
+        [0.0, 0.25, 0.45, 0.60],
+        [0.0, 0.85, 0.90, 0.95],
+        [0.0, 0.90, 0.95, 1.00],
+    ])
+    guardrail_marescot_dual = solve_guardrailed_cmdp_lp(
+        Tm, Rm_g, [0.0, 0.50, 0.35, 0.15],
+        [Res_m1, Res_m2], [0.75, 0.75], [0.70, 0.65], 0.95
+    )
+
+    # 6. Risk-sensitive MDPs (entropic and coherent CVaR Bellman backups)
+    risk_sensitive = {
+        "entropic_-0.05": solve_risk_sensitive_py(T3, Rg3, 0.9, mode="entropic", theta=-0.05),
+        "entropic_-0.01": solve_risk_sensitive_py(T3, Rg3, 0.9, mode="entropic", theta=-0.01),
+        "entropic_0.00": solve_risk_sensitive_py(T3, Rg3, 0.9, mode="entropic", theta=0.0),
+        "entropic_0.01": solve_risk_sensitive_py(T3, Rg3, 0.9, mode="entropic", theta=0.01),
+        "cvar_0.20": solve_risk_sensitive_py(T3, Rg3, 0.9, mode="cvar", alpha=0.20),
+        "cvar_0.50": solve_risk_sensitive_py(T3, Rg3, 0.9, mode="cvar", alpha=0.50),
+        "cvar_1.00": solve_risk_sensitive_py(T3, Rg3, 0.9, mode="cvar", alpha=1.00),
+    }
+
     payload = {
         "provenance": {
             "script": "validation/cmdp_sdp_reference.py",
@@ -364,6 +520,13 @@ def main():
         "cmdps": {
             "habitat_3state": cmdp_3state,
             "marescot_4state": cmdp_marescot,
+        },
+        "guardrailed_cmdps": {
+            "habitat_3state": guardrail_3state,
+            "marescot_4state_dual": guardrail_marescot_dual,
+        },
+        "risk_sensitive_mdps": {
+            "habitat_3state": risk_sensitive,
         },
         "pomdp_3state": {
             "discount": 0.9,
@@ -391,6 +554,8 @@ def main():
     print(f"Wrote {out_path}")
     print(f"  3-state CMDP obj: {cmdp_3state['objective']:.6f}, rand={cmdp_3state['is_randomized']}")
     print(f"  Marescot CMDP(280): {cmdp_marescot['280']['objective']:.6f}, rand={cmdp_marescot['280']['is_randomized']}")
+    print(f"  3-state Guardrailed(0.85): val={guardrail_3state['0.85']['guardrailed_value']:.6f}, y={guardrail_3state['0.85']['shadow_prices']}")
+    print(f"  Marescot Dual Guardrailed: feasible={guardrail_marescot_dual['feasible']}, val={guardrail_marescot_dual.get('guardrailed_value')}, y={guardrail_marescot_dual.get('shadow_prices')}")
     print(f"  3-state POMDP H=5 next: {pomdp_fh5_next}")
     print(f"  3-state POMDP inf FIB(next): {pomdp_bounds_next['fib']:.6f}, QMDP: {pomdp_bounds_next['qmdp']:.6f}")
     print(f"  Reed BH S*: {reed_bh['analytical_S_star']:.6f}, SDP esc@60: {reed_bh['sdp_escapements'][1]:.6f}")

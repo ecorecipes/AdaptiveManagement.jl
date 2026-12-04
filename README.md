@@ -21,11 +21,14 @@ MathOptInterface solver (e.g. `HiGHS`). Optional weak-dependency extensions inte
 
 ## Features
 
-- **Finite MDPs & Constrained MDPs:** `EcologicalMDP`, `value_iteration`, `policy_iteration`
-  (preserving exact `Rational` arithmetic when inputs are rational), `finite_horizon_mdp`,
-  `evaluate_policy`, `stationary_policy_distribution`, `expected_hitting_time`,
-  `simulate_mdp`, and Altman (1999) occupation-measure `ConstrainedMDP` (`cmdp_program`,
-  `solve_cmdp`).
+- **Finite MDPs, Guardrailed CMDPs & Risk-Sensitive Control:** `EcologicalMDP`,
+  `value_iteration`, `policy_iteration` (preserving exact `Rational` arithmetic when inputs
+  are rational), `finite_horizon_mdp`, `evaluate_policy`, `stationary_policy_distribution`,
+  `expected_hitting_time`, `simulate_mdp`, Altman (1999) occupation-measure `ConstrainedMDP`
+  (`cmdp_program`, `solve_cmdp`), chance-constrained `GuardrailedCMDP` with LP dual shadow
+  prices and coerced-resilience detection (`ResilienceGuardrailSpec`,
+  `guardrailed_cmdp_program`, `solve_guardrailed_cmdp`), and entropic / coherent CVaR
+  `RiskSensitiveMDP` (`risk_sensitive_bellman_backup`, `solve_risk_sensitive_mdp`).
 - **Scalable POMDPs:** `EcologicalPOMDP` (supporting both `signal_of = :next` and `:current`),
   exact `belief_update`, `prune_alpha_vectors`, `solve_qmdp`, `solve_fib`, `solve_pbvi`,
   `solve_perseus`, `solve_sarsop` (anytime sawtooth upper bound certifying
@@ -35,18 +38,21 @@ MathOptInterface solver (e.g. `HiGHS`). Optional weak-dependency extensions inte
 - **Dual-Control Multi-Model Adaptive Management:** `AdaptiveModelPOMDP` automatically lifts
   $M$ competing ecological `EcologicalMDP`s into the joint $(\mathcal{X} \times \mathcal{M})$
   POMDP (Williams 2011; Nichols et al. 2007; Chadès et al. 2012), with
-  `passive_adaptive_policy`, `active_adaptive_policy`, `belief_over_models`, and
-  `evpi_structural_uncertainty`.
+  `passive_adaptive_policy`, `active_adaptive_policy`, `belief_over_models`,
+  `evpi_structural_uncertainty`, and the `DecisionAnalysis.jl` dynamic-vs-static VOI bridge
+  (`DynamicVOIComparison`, `dynamic_evpi`, `value_of_probing`, `static_vs_dynamic_voi`).
 - **Continuous-State SDP:** 1D & 2D `ContinuousSDP` solved by fitted value iteration with
   Gauss–Hermite / Gauss–Legendre quadrature, `:linear` and `:chebyshev` collocation,
   `evaluate_continuous_policy`, `simulate_continuous_sdp`, and analytical
   `reed_optimal_escapement` (Reed 1979; Clark 1990).
-- **Ecological MPC & Particle Filtering:** `EcologicalMPC`, `mpc_action`, `simulate_mpc`
-  with viability state-floor constraints, TAC rate limits, and `ParticleBeliefFilter` (SIR
-  with systematic resampling).
+- **Ecological MPC & Particle Filtering:** `EcologicalMPC`, `mpc_action`, `simulate_mpc`,
+  particle-filter chance-constrained `guardrailed_mpc_action` and `simulate_guardrailed_mpc`
+  (with graceful maximum-safety fallback), viability state-floor constraints, TAC rate
+  limits, and `ParticleBeliefFilter` (SIR with systematic resampling).
 - **Harvest Control Rules & Closed-Loop MSE:** `ConstantEscapementHCR`, `ConstantRateHCR`,
   `HockeyStickHCR`, `ThresholdTriggerHCR`, `OperatingModel`, `ObservationErrorModel`,
-  `ImplementationErrorModel`, `MPCProcedure`, `POMDPProcedure`, `run_mse`, and CRN
+  `ImplementationErrorModel`, `MPCProcedure`, `POMDPProcedure`, `run_mse` (with optional
+  latent-resilience guardrail tracking and `mse_resilience_summary`), and CRN
   `compare_procedures` (Punt et al. 2016) with `Tables.jl` and `EcologicalInterfaces` support.
 - **Conservation Real Options:** `OptimalStoppingProblem`, `geometric_binomial_stopping`,
   `solve_optimal_stopping`, and `option_value_of_waiting`.

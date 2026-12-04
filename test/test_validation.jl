@@ -344,6 +344,122 @@ const _FIXTURES_DIR = joinpath(@__DIR__, "fixtures", "validation")
                 )
             end
         end
+
+        # GuardrailedCMDP LP objective & exact dual shadow prices parity (< 1e-8) with SciPy
+        Rg3 = [25.0 65.0 120.0; 10.0 44.0 88.0; -10.0 22.0 65.0]
+        Res3 = [0.1 0.4 0.7; 0.5 0.8 0.95; 0.85 0.95 1.0]
+        mdp_g3 = EcologicalMDP(
+            [:degraded, :recovering, :healthy],
+            [:exploit, :moderate, :intensive], T3, Rg3; discount = 0.9
+        )
+        for (c_str, c_val) in (
+                ("0.35", 0.35), ("0.70", 0.7), ("0.85", 0.85), ("0.95", 0.95), ("1.00", 1.0),
+            )
+            ref_g = py_ref["guardrailed_cmdps"]["habitat_3state"][c_str]
+            gcmdp = GuardrailedCMDP(
+                mdp_g3, [ResilienceGuardrailSpec(:resilience, Res3, 0.75, c_val)];
+                initial_belief = [0.5, 0.3, 0.2]
+            )
+            sol_g = solve_guardrailed_cmdp(gcmdp, HiGHS.Optimizer; check_feasible = false)
+            @test sol_g.feasible == Bool(ref_g["feasible"])
+            @test isapprox(
+                sol_g.unconstrained_value, Float64(ref_g["unconstrained_value"]);
+                atol = 1.0e-8
+            )
+            if sol_g.feasible
+                @test isapprox(
+                    sol_g.guardrailed_value, Float64(ref_g["guardrailed_value"]);
+                    atol = 1.0e-8
+                )
+                @test isapprox(
+                    sol_g.shadow_cost, Float64(ref_g["shadow_cost"]); atol = 1.0e-8
+                )
+                @test isapprox(
+                    sol_g.shadow_prices, Float64.(ref_g["shadow_prices"]); atol = 1.0e-8
+                )
+                @test isapprox(
+                    sol_g.flow_duals, Float64.(ref_g["flow_duals"]); atol = 1.0e-8
+                )
+                @test isapprox(
+                    sol_g.satisfaction_probabilities,
+                    Float64.(ref_g["satisfaction_probabilities"]); atol = 1.0e-8
+                )
+                @test sol_g.policy.is_randomized == Bool(ref_g["is_randomized"])
+            end
+        end
+
+        # Dual-guardrail 4-state Marescot CMDP (both shadow prices > 0 simultaneously!)
+        Rm_g = [
+            0.0 40.0 90.0 140.0;
+            -12.0 24.0 72.0 120.0;
+            -18.0 20.0 66.0 114.0;
+            -45.0 -10.0 28.0 75.0
+        ]
+        Res_m1 = [
+            0.0 0.2 0.4 0.6;
+            0.0 0.85 0.9 0.95;
+            0.0 0.3 0.45 0.6;
+            0.0 0.9 0.95 1.0
+        ]
+        Res_m2 = [
+            0.0 0.2 0.4 0.55;
+            0.0 0.25 0.45 0.6;
+            0.0 0.85 0.9 0.95;
+            0.0 0.9 0.95 1.0
+        ]
+        mdp_mg = EcologicalMDP(
+            [:extinct, :low, :medium, :high],
+            [:do_nothing, :hab, :pred, :int], Tm, Rm_g; discount = 0.95
+        )
+        gcmdp_dual = GuardrailedCMDP(
+            mdp_mg,
+            [
+                ResilienceGuardrailSpec(:habitat_buffer, Res_m1, 0.75, 0.7),
+                ResilienceGuardrailSpec(:recruitment_buffer, Res_m2, 0.75, 0.65),
+            ];
+            initial_belief = [0.0, 0.5, 0.35, 0.15]
+        )
+        sol_dual = solve_guardrailed_cmdp(gcmdp_dual, HiGHS.Optimizer)
+        ref_dual = py_ref["guardrailed_cmdps"]["marescot_4state_dual"]
+        @test sol_dual.feasible == Bool(ref_dual["feasible"])
+        @test isapprox(
+            sol_dual.guardrailed_value, Float64(ref_dual["guardrailed_value"]);
+            atol = 1.0e-8
+        )
+        @test isapprox(
+            sol_dual.shadow_cost, Float64(ref_dual["shadow_cost"]); atol = 1.0e-8
+        )
+        @test isapprox(
+            sol_dual.shadow_prices, Float64.(ref_dual["shadow_prices"]); atol = 1.0e-8
+        )
+        @test all(>(1.0), sol_dual.shadow_prices)
+        @test isapprox(
+            sol_dual.flow_duals, Float64.(ref_dual["flow_duals"]); atol = 1.0e-8
+        )
+        @test isapprox(
+            sol_dual.satisfaction_probabilities,
+            Float64.(ref_dual["satisfaction_probabilities"]); atol = 1.0e-8
+        )
+
+        # Risk-sensitive MDP (entropic & CVaR) parity with independent Python solver
+        ref_rs = py_ref["risk_sensitive_mdps"]["habitat_3state"]
+        for (key, θ) in (
+                ("entropic_-0.05", -0.05), ("entropic_-0.01", -0.01),
+                ("entropic_0.00", 0.0), ("entropic_0.01", 0.01),
+            )
+            r_e = solve_risk_sensitive_mdp(
+                mdp_g3; mode = :entropic, risk_param = θ, tol = 1.0e-11
+            )
+            @test isapprox(r_e.values, Float64.(ref_rs[key]["values"]); atol = 1.0e-8)
+            @test r_e.policy.policy == Int.(ref_rs[key]["policy"])
+        end
+        for (key, α) in (("cvar_0.20", 0.2), ("cvar_0.50", 0.5), ("cvar_1.00", 1.0))
+            r_c = solve_risk_sensitive_mdp(
+                mdp_g3; mode = :cvar, cvar_alpha = α, tol = 1.0e-11
+            )
+            @test isapprox(r_c.values, Float64.(ref_rs[key]["values"]); atol = 1.0e-8)
+            @test r_c.policy.policy == Int.(ref_rs[key]["policy"])
+        end
     end
 
     @testset "Python parity: 3-state POMDP tree, QMDP, FIB, Reed SDP, and Real Options" begin

@@ -71,25 +71,34 @@ export ContinuousSDP, ContinuousSDPResult, quadrature_rule, solve_continuous_sdp
 export ParticleBeliefFilter, ParticleState, init_particle_filter, update_particle_filter,
     particle_mean, particle_quantile, EcologicalMPC, mpc_action, simulate_mpc
 
+# Chance-Constrained / Guardrailed Control & Risk-Sensitive MDPs
+export ResilienceGuardrailSpec, GuardrailedCMDP, GuardrailedCMDPProgram,
+    GuardrailedCMDPResult, guardrailed_cmdp_program, solve_guardrailed_cmdp,
+    RiskSensitiveMDP, RiskSensitiveMDPResult, risk_sensitive_bellman_backup,
+    solve_risk_sensitive_mdp, guardrailed_mpc_action, simulate_guardrailed_mpc
+
 # Harvest Control Rules & Closed-Loop Management Strategy Evaluation (MSE)
 export AbstractHCR, ConstantEscapementHCR, ConstantRateHCR, HockeyStickHCR,
     ThresholdTriggerHCR, apply_hcr, OperatingModel, ObservationErrorModel,
     ImplementationErrorModel, MPCProcedure, POMDPProcedure, MSEResult, MSEComparison,
     ManagedOperatingModel, MSEReplicateTrajectory, run_mse, compare_procedures,
-    mean_biomass_trajectory, mean_catch_trajectory, biomass_quantiles
+    mean_biomass_trajectory, mean_catch_trajectory, biomass_quantiles,
+    mse_resilience_summary
 
 # Conservation Real Options & Optimal Stopping
 export OptimalStoppingProblem, OptimalStoppingResult, geometric_binomial_stopping,
     solve_optimal_stopping, option_value_of_waiting
 
-# Extension bridge stubs
-export to_decision_analysis, as_pomdps_mdp, as_pomdps_pomdp
+# Extension bridge stubs & Dynamic VOI comparison
+export DynamicVOIComparison, to_decision_analysis, dynamic_evpi, value_of_probing,
+    static_vs_dynamic_voi, as_pomdps_mdp, as_pomdps_pomdp
 
 include("errors.jl")
 include("mdp.jl")
 include("pomdp.jl")
 include("continuous_sdp.jl")
 include("mpc.jl")
+include("guardrailed_control.jl")
 include("hcr_mse.jl")
 include("real_options.jl")
 include("interfaces.jl")

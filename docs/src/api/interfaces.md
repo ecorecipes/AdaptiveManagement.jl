@@ -25,7 +25,11 @@ FunctionUtility
 ## Ecosystem bridges and extension stubs
 
 ```@docs
+DynamicVOIComparison
 to_decision_analysis
+dynamic_evpi
+value_of_probing
+static_vs_dynamic_voi
 as_pomdps_mdp
 as_pomdps_pomdp
 ```
@@ -39,7 +43,9 @@ extensions:
   `FiniteKernels.invert_kernel`.
 - `AdaptiveManagementDecisionAnalysisExt` (`using DecisionAnalysis`): bidirectional
   conversion with `DecisionAnalysis.PayoffTable`, `DecisionAnalysis.DecisionProblem`,
-  `DecisionAnalysis.adaptive_management`, and `DecisionAnalysis.OutcomeTable(::MSEComparison)`.
+  `DecisionAnalysis.adaptive_management`, `DecisionAnalysis.OutcomeTable(::MSEComparison)`,
+  and dynamic-vs-static VOI comparison ([`static_vs_dynamic_voi`](@ref),
+  [`dynamic_evpi`](@ref), [`value_of_probing`](@ref)).
 - `AdaptiveManagementResilienceCoreExt` (`using ResilienceCore`): export closed-loop
   `ResilienceCore.MarkovKernel`s, `ResilienceCore.CoarseningBound` Bellman-gap certificates
   from `AlphaVectorPolicy`, and `derivation_events` / `derivation_ledger` provenance trails.

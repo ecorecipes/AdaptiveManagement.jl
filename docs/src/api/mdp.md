@@ -41,3 +41,23 @@ CMDPResult
 cmdp_program
 solve_cmdp
 ```
+
+## Guardrailed (chance-constrained) MDPs
+
+```@docs
+ResilienceGuardrailSpec
+GuardrailedCMDP
+GuardrailedCMDPProgram
+GuardrailedCMDPResult
+guardrailed_cmdp_program
+solve_guardrailed_cmdp
+```
+
+## Risk-sensitive MDPs (entropic and coherent CVaR)
+
+```@docs
+RiskSensitiveMDP
+RiskSensitiveMDPResult
+risk_sensitive_bellman_backup
+solve_risk_sensitive_mdp
+```

@@ -174,6 +174,130 @@ draw_weights(om::OperatingModel) = copy(om.model_weights)
 # ------------------------------------------------------------------------------
 
 """
+    DynamicVOIComparison
+
+Side-by-side comparison of single-period myopic static Value of Information
+(`DecisionAnalysis.evpi`) against multi-period adaptive management regimes (open-loop fixed
+plan, passive adaptive, active dual-control probing, and multi-period dynamic EVPI) for an
+[`AdaptiveModelPOMDP`](@ref), returned by [`static_vs_dynamic_voi`](@ref).
+
+Fields:
+- `static_evpi::Float64`: single-period myopic `DecisionAnalysis.evpi` on immediate rewards.
+- `static_act_now::Float64`: single-period myopic `DecisionAnalysis.act_now_value`.
+- `static_perfect::Float64`: `static_act_now + static_evpi`.
+- `fixed_plan::Float64`: multi-period open-loop value ignoring observations.
+- `passive_adaptive::Float64`: multi-period passive-adaptive value (Bayesian updating
+  without active probing).
+- `active_adaptive::Float64`: multi-period active-adaptive (dual-control) value.
+- `active_upper::Float64`: certified upper bound on active-adaptive value.
+- `perfect_dynamic::Float64`: multi-period fully observed value `b_0 ⋅ V*_MDP`.
+- `dynamic_evpi::Float64`: multi-period EVPI (`perfect_dynamic - fixed_plan ≥ 0`).
+- `structural_evpi::Float64`: multi-period structural-uncertainty EVPI assuming physical
+  states are observed.
+- `value_of_learning::Float64`: active adaptive gain over fixed plan
+  (`active_adaptive - fixed_plan ≥ 0`).
+- `value_of_probing::Float64`: pure dual-control probing premium
+  (`active_adaptive - passive_adaptive ≥ 0`).
+- `dynamic_vs_static_evpi_gap::Float64`: `dynamic_evpi - static_evpi`.
+- `static_understates_learning::Bool`: `true` iff `value_of_learning > static_evpi + 1e-9`.
+- `static_understates_evpi::Bool`: `true` iff `dynamic_evpi > static_evpi + 1e-9`.
+- `horizon::Union{Nothing, Int}`, `discount::Float64`.
+- `decomposition::AdaptiveValueDecomposition`: underlying four-way POMDP decomposition.
+"""
+struct DynamicVOIComparison
+    static_evpi::Float64
+    static_act_now::Float64
+    static_perfect::Float64
+    fixed_plan::Float64
+    passive_adaptive::Float64
+    active_adaptive::Float64
+    active_upper::Float64
+    perfect_dynamic::Float64
+    dynamic_evpi::Float64
+    structural_evpi::Float64
+    value_of_learning::Float64
+    value_of_probing::Float64
+    dynamic_vs_static_evpi_gap::Float64
+    static_understates_learning::Bool
+    static_understates_evpi::Bool
+    horizon::Union{Nothing, Int}
+    discount::Float64
+    decomposition::AdaptiveValueDecomposition
+end
+
+"""
+    dynamic_evpi(am_pomdp::AdaptiveModelPOMDP, b0::AbstractVector{<:Real};
+                 horizon = am_pomdp.pomdp.mdp.horizon, tol = 1e-3,
+                 solver = :sarsop, n_beliefs = 64, rng = Xoshiro(1)) -> Float64
+
+Compute the multi-period dynamic Expected Value of Perfect Information (`perfect - fixed_plan`)
+for `am_pomdp` at joint initial belief `b0`.
+
+Implemented by the `AdaptiveManagementDecisionAnalysisExt` weak-dependency extension when
+`DecisionAnalysis` is loaded; throws [`MissingAdaptiveExtensionError`](@ref) otherwise.
+"""
+function dynamic_evpi(
+        am_pomdp::AdaptiveModelPOMDP, b0::AbstractVector{<:Real};
+        horizon::Union{Nothing, Integer} = am_pomdp.pomdp.mdp.horizon,
+        tol::Real = 1.0e-3, solver::Symbol = :sarsop,
+        n_beliefs::Integer = 64, rng::AbstractRNG = Xoshiro(1)
+    )
+    ext = Base.get_extension(AdaptiveManagement, :AdaptiveManagementDecisionAnalysisExt)
+    ext === nothing &&
+        throw(MissingAdaptiveExtensionError(:dynamic_evpi, :DecisionAnalysis))
+    return ext._dynamic_evpi(am_pomdp, b0; horizon, tol, solver, n_beliefs, rng)
+end
+
+"""
+    value_of_probing(am_pomdp::AdaptiveModelPOMDP, b0::AbstractVector{<:Real};
+                     horizon = am_pomdp.pomdp.mdp.horizon, tol = 1e-3,
+                     solver = :sarsop, n_beliefs = 64, rng = Xoshiro(1)) -> Float64
+
+Compute the active dual-control probing premium (`active_adaptive - passive_adaptive ≥ 0`)
+for `am_pomdp` at joint initial belief `b0`.
+
+Implemented by the `AdaptiveManagementDecisionAnalysisExt` weak-dependency extension when
+`DecisionAnalysis` is loaded; throws [`MissingAdaptiveExtensionError`](@ref) otherwise.
+"""
+function value_of_probing(
+        am_pomdp::AdaptiveModelPOMDP, b0::AbstractVector{<:Real};
+        horizon::Union{Nothing, Integer} = am_pomdp.pomdp.mdp.horizon,
+        tol::Real = 1.0e-3, solver::Symbol = :sarsop,
+        n_beliefs::Integer = 64, rng::AbstractRNG = Xoshiro(1)
+    )
+    ext = Base.get_extension(AdaptiveManagement, :AdaptiveManagementDecisionAnalysisExt)
+    ext === nothing &&
+        throw(MissingAdaptiveExtensionError(:value_of_probing, :DecisionAnalysis))
+    return ext._value_of_probing(am_pomdp, b0; horizon, tol, solver, n_beliefs, rng)
+end
+
+"""
+    static_vs_dynamic_voi(am_pomdp::AdaptiveModelPOMDP, b0::AbstractVector{<:Real};
+                          horizon = am_pomdp.pomdp.mdp.horizon, tol = 1e-3,
+                          solver = :sarsop, n_beliefs = 64,
+                          rng = Xoshiro(1)) -> DynamicVOIComparison
+
+Compare single-period myopic static `DecisionAnalysis.evpi` against multi-period
+passive-adaptive, active-adaptive (dual-control probing), and dynamic-EVPI values for
+`am_pomdp` at joint initial belief `b0`, highlighting when static VOI understates active
+adaptive learning.
+
+Implemented by the `AdaptiveManagementDecisionAnalysisExt` weak-dependency extension when
+`DecisionAnalysis` is loaded; throws [`MissingAdaptiveExtensionError`](@ref) otherwise.
+"""
+function static_vs_dynamic_voi(
+        am_pomdp::AdaptiveModelPOMDP, b0::AbstractVector{<:Real};
+        horizon::Union{Nothing, Integer} = am_pomdp.pomdp.mdp.horizon,
+        tol::Real = 1.0e-3, solver::Symbol = :sarsop,
+        n_beliefs::Integer = 64, rng::AbstractRNG = Xoshiro(1)
+    )
+    ext = Base.get_extension(AdaptiveManagement, :AdaptiveManagementDecisionAnalysisExt)
+    ext === nothing &&
+        throw(MissingAdaptiveExtensionError(:static_vs_dynamic_voi, :DecisionAnalysis))
+    return ext._static_vs_dynamic_voi(am_pomdp, b0; horizon, tol, solver, n_beliefs, rng)
+end
+
+"""
     to_decision_analysis(pomdp::EcologicalPOMDP, b0::AbstractVector{<:Real}) -> NamedTuple
 
 Convert `pomdp` and initial belief `b0` into a `(; problem, experiments, transitions,
@@ -342,6 +466,24 @@ function Tables.rows(d::AdaptiveValueDecomposition)
     return out
 end
 
+Tables.istable(::Type{DynamicVOIComparison}) = true
+Tables.rowaccess(::Type{DynamicVOIComparison}) = true
+function Tables.rows(c::DynamicVOIComparison)
+    return NamedTuple{(:metric, :value), Tuple{Symbol, Float64}}[
+        (; metric = :static_evpi, value = c.static_evpi),
+        (; metric = :fixed_plan, value = c.fixed_plan),
+        (; metric = :passive_adaptive, value = c.passive_adaptive),
+        (; metric = :active_adaptive, value = c.active_adaptive),
+        (; metric = :active_upper, value = c.active_upper),
+        (; metric = :perfect_dynamic, value = c.perfect_dynamic),
+        (; metric = :dynamic_evpi, value = c.dynamic_evpi),
+        (; metric = :structural_evpi, value = c.structural_evpi),
+        (; metric = :value_of_learning, value = c.value_of_learning),
+        (; metric = :value_of_probing, value = c.value_of_probing),
+        (; metric = :dynamic_vs_static_evpi_gap, value = c.dynamic_vs_static_evpi_gap),
+    ]
+end
+
 # ------------------------------------------------------------------------------
 # Tabular Display Helpers (Plain Text, Markdown, HTML)
 # ------------------------------------------------------------------------------
@@ -492,6 +634,32 @@ function Base.show(io::IO, res::CMDPResult)
     )
 end
 
+function Base.show(io::IO, res::GuardrailedCMDPResult)
+    return print(
+        io, "GuardrailedCMDPResult(:", res.status, ", guardrailed=",
+        _fmt_cell(res.guardrailed_value), ", shadow_cost=",
+        _fmt_cell(res.shadow_cost), ", coerced=", res.coerced_detected, ")"
+    )
+end
+
+function Base.show(io::IO, res::RiskSensitiveMDPResult)
+    return print(
+        io, "RiskSensitiveMDPResult(:", res.mode, ", ",
+        res.mode === :entropic ? "θ=$(_fmt_cell(res.risk_param))" :
+            "α=$(_fmt_cell(res.cvar_alpha))",
+        ", ", length(res.values), " states, converged=", res.converged, ")"
+    )
+end
+
+function Base.show(io::IO, c::DynamicVOIComparison)
+    return print(
+        io, "DynamicVOIComparison(static_evpi=", _fmt_cell(c.static_evpi),
+        ", dynamic_evpi=", _fmt_cell(c.dynamic_evpi),
+        ", value_of_probing=", _fmt_cell(c.value_of_probing),
+        ", static_understates_learning=", c.static_understates_learning, ")"
+    )
+end
+
 function Base.show(io::IO, res::OptimalStoppingResult)
     return print(
         io, "OptimalStoppingResult(", length(res.values), " states, stop=",
@@ -569,7 +737,17 @@ function _table_data(pol::MDPPolicy)
     return title, header, rows
 end
 
-for T in (:MSEComparison, :AdaptiveValueDecomposition, :MDPPolicy)
+function _table_data(c::DynamicVOIComparison)
+    title = "DynamicVOIComparison (γ=$(_fmt_cell(c.discount))" *
+        (c.horizon === nothing ? ", infinite horizon)" : ", H=$(c.horizon))")
+    header = ["metric", "value"]
+    rows = Vector{String}[
+        [String(r.metric), _fmt_cell(r.value)] for r in Tables.rows(c)
+    ]
+    return title, header, rows
+end
+
+for T in (:MSEComparison, :AdaptiveValueDecomposition, :MDPPolicy, :DynamicVOIComparison)
     @eval begin
         function Base.show(io::IO, ::MIME"text/plain", x::$T)
             t, h, r = _table_data(x)

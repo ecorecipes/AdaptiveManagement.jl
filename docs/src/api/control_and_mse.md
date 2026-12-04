@@ -21,6 +21,8 @@ particle_quantile
 EcologicalMPC
 mpc_action
 simulate_mpc
+guardrailed_mpc_action
+simulate_guardrailed_mpc
 ```
 
 ## Harvest Control Rules
@@ -51,4 +53,5 @@ compare_procedures
 mean_biomass_trajectory
 mean_catch_trajectory
 biomass_quantiles
+mse_resilience_summary
 ```

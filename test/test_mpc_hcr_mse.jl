@@ -228,5 +228,104 @@ using AdaptiveManagement
         @test occursin("hockey_stick", sprint(show, MIME("text/plain"), comp))
         @test occursin("| procedure |", sprint(show, MIME("text/markdown"), comp))
         @test occursin("<table>", sprint(show, MIME("text/html"), comp))
+
+        # Latent-resilience guardrail tracking inside closed-loop MSE
+        @testset "MSE latent-resilience guardrail tracking & backward compatibility" begin
+            # Untracked MSEResult defaults
+            @test r_hs.resilience_trajectories === nothing
+            @test r_hs.guardrail_satisfaction_prob === nothing
+            @test !r_hs.coerced_resilience_flag
+            untracked_sum = mse_resilience_summary(r_hs)
+            @test !untracked_sum.tracked
+            @test untracked_sum.guardrail_satisfaction_prob === nothing
+            @test !untracked_sum.coerced_resilience_flag
+
+            # Backward-compatible 22-argument positional MSEResult constructor
+            r_legacy = MSEResult(
+                r_hs.procedure_name, r_hs.om_name, r_hs.horizon, r_hs.n_replicates,
+                r_hs.biomass, r_hs.catches, r_hs.observations,
+                r_hs.mean_yield, r_hs.yield_se, r_hs.aav,
+                r_hs.p_above_bmsy, r_hs.p_below_blim, r_hs.collapse_probability,
+                r_hs.terminal_biomass, r_hs.terminal_biomass_se,
+                r_hs.replicate_yields, r_hs.replicate_aavs,
+                r_hs.replicate_p_above_bmsy, r_hs.replicate_p_below_blim,
+                r_hs.replicate_collapsed, r_hs.replicate_terminal_biomass,
+                r_hs.replicate_model_index
+            )
+            @test r_legacy.resilience_trajectories === nothing
+            @test !r_legacy.coerced_resilience_flag
+
+            # 2-arg resilience_fn(state, catch): relative escapement (B - c) / 100
+            res_2arg(B, c) = (B - c) / 100.0
+            r_base = run_mse(
+                om, ConstantRateHCR(0.1); obs_model = obs, impl_model = impl,
+                horizon = 15, n_replicates = 20, seed = 17
+            )
+            r_safe = run_mse(
+                om, ConstantRateHCR(0.1); obs_model = obs, impl_model = impl,
+                horizon = 15, n_replicates = 20, seed = 17,
+                resilience_fn = res_2arg, guardrail_threshold = 0.4,
+                guardrail_min_prob = 0.85
+            )
+            # CRN stream invariance: biomass & catches identical with or without resilience_fn
+            @test r_safe.biomass == r_base.biomass
+            @test r_safe.catches == r_base.catches
+            @test r_safe.resilience_trajectories !== nothing
+            @test size(r_safe.resilience_trajectories) == (20, 15)
+            @test r_safe.guardrail_satisfaction_prob !== nothing
+            @test r_safe.guardrail_satisfaction_prob >= 0.85
+            @test !r_safe.coerced_resilience_flag
+
+            # Aggressive harvesting triggers coerced_resilience_flag
+            r_aggr = run_mse(
+                om, ConstantRateHCR(0.45); obs_model = obs, impl_model = impl,
+                horizon = 15, n_replicates = 20, seed = 17,
+                resilience_fn = res_2arg, guardrail_threshold = 0.4,
+                guardrail_min_prob = 0.85
+            )
+            @test r_aggr.guardrail_satisfaction_prob < 0.85
+            @test r_aggr.coerced_resilience_flag
+            s_aggr = mse_resilience_summary(r_aggr)
+            @test s_aggr.tracked
+            @test s_aggr.coerced_resilience_flag
+            @test isapprox(
+                s_aggr.guardrail_satisfaction_prob + s_aggr.guardrail_breach_prob, 1.0;
+                atol = 1.0e-12
+            )
+            @test length(s_aggr.mean_resilience_trajectory) == 15
+            @test length(s_aggr.step_satisfaction_probs) == 15
+            @test length(s_aggr.replicate_satisfaction_probs) == 20
+
+            # 1-arg and 3-arg resilience_fn signatures & compare_procedures forwarding
+            r_1arg = run_mse(
+                om, ConstantRateHCR(0.1); horizon = 10, n_replicates = 6, seed = 3,
+                resilience_fn = B -> B / 100.0, guardrail_threshold = 0.5,
+                guardrail_min_prob = 0.8
+            )
+            @test isapprox(
+                r_1arg.resilience_trajectories, r_1arg.biomass[:, 2:end] ./ 100.0;
+                atol = 1.0e-12
+            )
+            r_3arg = run_mse(
+                om, ConstantRateHCR(0.1); horizon = 10, n_replicates = 6, seed = 3,
+                resilience_fn = (B, c, p) -> (B - c) / p.K, guardrail_threshold = 0.4,
+                guardrail_min_prob = 0.8
+            )
+            @test size(r_3arg.resilience_trajectories) == (6, 10)
+            @test all(isfinite, r_3arg.resilience_trajectories)
+
+            comp_res = compare_procedures(
+                om, [:safe => ConstantRateHCR(0.1), :aggr => ConstantRateHCR(0.45)];
+                horizon = 15, n_replicates = 12, seed = 17,
+                resilience_fn = res_2arg, guardrail_threshold = 0.4,
+                guardrail_min_prob = 0.85
+            )
+            @test !comp_res.results[1].coerced_resilience_flag
+            @test comp_res.results[2].coerced_resilience_flag
+            @test_throws ArgumentError run_mse(
+                om, ConstantRateHCR(0.1); horizon = 5, n_replicates = 2,
+                guardrail_min_prob = 1.5
+            )
+        end
     end
 end

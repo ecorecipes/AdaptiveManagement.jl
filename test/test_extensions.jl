@@ -4,7 +4,8 @@ using FiniteKernels: FiniteKernels, FiniteAxis, FiniteKernel, FiniteSpace, kerne
     state
 using DecisionAnalysis: DecisionAnalysis, DecisionProblem, Experiment, IndividualsUtility,
     MaxExpectedUtility, OutcomeTable, PayoffTable, adaptive_management,
-    decide, first_choice
+    decide, evpi, first_choice
+using Tables: Tables
 using ResilienceCore: ResilienceCore, CoarseningBound, MarkovKernel, coarsening_bound,
     compose_bounds, derivation_events, derivation_ledger, mixing_time,
     resilience, stationary_distribution
@@ -104,6 +105,116 @@ using AdaptiveManagement
         ot = OutcomeTable(comp)
         dp_mse = DecisionProblem(ot, IndividualsUtility(:mean_yield); baseline = :closed)
         @test first_choice(decide(dp_mse, MaxExpectedUtility())) === :hockey
+
+        # Dynamic vs Static VOI & active-vs-passive dual-control probing bridge
+        # States: :trap, :base, :cue, :bonanza; two competing models with IDENTICAL
+        # immediate rewards so single-period static EVPI == 0, while active probing unlocks
+        # massive multi-period dual-control learning!
+        p_states = [:trap, :base, :cue, :bonanza]
+        p_actions = [:safe, :act_A, :act_B, :probe]
+        R_same = [
+            -8.0 5.0 5.0 16.0;
+            -8.0 0.0 0.0 16.0;
+            -8.0 0.0 0.0 16.0;
+            -8.0 -2.0 -2.0 14.0
+        ]
+        T_safe = [
+            1.0 0.0 0.0 0.0;
+            0.0 1.0 0.0 0.0;
+            0.0 0.0 1.0 0.0;
+            0.0 0.0 0.0 1.0
+        ]
+        T_win = [
+            1.0 0.0 0.0 0.0;
+            0.0 0.0 0.0 0.0;
+            0.0 0.0 0.0 0.0;
+            0.0 1.0 1.0 1.0
+        ]
+        T_lose = [
+            1.0 1.0 1.0 0.0;
+            0.0 0.0 0.0 0.0;
+            0.0 0.0 0.0 0.0;
+            0.0 0.0 0.0 1.0
+        ]
+        T_probe_A = [
+            1.0 0.0 0.0 0.0;
+            0.0 0.05 0.05 0.0;
+            0.0 0.95 0.95 0.0;
+            0.0 0.0 0.0 1.0
+        ]
+        T_probe_B = [
+            1.0 0.0 0.0 0.0;
+            0.0 0.95 0.95 0.0;
+            0.0 0.05 0.05 0.0;
+            0.0 0.0 0.0 1.0
+        ]
+        mA = EcologicalMDP(
+            p_states, p_actions, [T_safe, T_win, T_lose, T_probe_A], R_same;
+            discount = 0.9
+        )
+        mB = EcologicalMDP(
+            p_states, p_actions, [T_safe, T_lose, T_win, T_probe_B], R_same;
+            discount = 0.9
+        )
+        am_probe = AdaptiveModelPOMDP((; model_A = mA, model_B = mB))
+        b0_probe = joint_belief(am_probe, :base, [0.5, 0.5])
+
+        # Horizon = 1 exact collapse to single-period static DecisionAnalysis.evpi
+        voi_h1 = static_vs_dynamic_voi(am_probe, b0_probe; horizon = 1, rng = Xoshiro(1))
+        @test voi_h1 isa DynamicVOIComparison
+        @test isapprox(voi_h1.static_evpi, 0.0; atol = 1.0e-12)
+        @test isapprox(voi_h1.dynamic_evpi, voi_h1.static_evpi; atol = 1.0e-10)
+        @test isapprox(voi_h1.value_of_probing, 0.0; atol = 1.0e-10)
+
+        # Multi-period finite horizon (H = 6): static VOI == 0 vastly understates probing!
+        voi_fh = static_vs_dynamic_voi(
+            am_probe, b0_probe; horizon = 6, n_beliefs = 64, rng = Xoshiro(1)
+        )
+        @test isapprox(voi_fh.static_evpi, 0.0; atol = 1.0e-12)
+        @test voi_fh.fixed_plan <= voi_fh.passive_adaptive + 1.0e-8
+        @test voi_fh.passive_adaptive < voi_fh.active_adaptive - 1.0
+        @test voi_fh.active_adaptive <= voi_fh.perfect_dynamic + 1.0e-8
+        @test voi_fh.value_of_probing > 10.0
+        @test voi_fh.value_of_learning > 10.0
+        @test voi_fh.dynamic_evpi > voi_fh.static_evpi + 10.0
+        @test voi_fh.structural_evpi > 10.0
+        @test voi_fh.static_understates_learning
+        @test voi_fh.static_understates_evpi
+        @test isapprox(
+            dynamic_evpi(am_probe, b0_probe; horizon = 6, n_beliefs = 64, rng = Xoshiro(1)),
+            voi_fh.dynamic_evpi; atol = 1.0e-12
+        )
+        @test isapprox(
+            value_of_probing(
+                am_probe, b0_probe; horizon = 6, n_beliefs = 64, rng = Xoshiro(1)
+            ),
+            voi_fh.value_of_probing; atol = 1.0e-12
+        )
+
+        # Infinite horizon (SARSOP): exact ordering and static-vs-dynamic divergence
+        voi_inf = static_vs_dynamic_voi(
+            am_probe, b0_probe; tol = 0.5, solver = :sarsop, rng = Xoshiro(1)
+        )
+        @test isapprox(voi_inf.static_evpi, 0.0; atol = 1.0e-12)
+        @test voi_inf.fixed_plan <= voi_inf.passive_adaptive + 1.0e-6
+        @test voi_inf.passive_adaptive < voi_inf.active_adaptive - 10.0
+        @test voi_inf.active_adaptive <= voi_inf.active_upper + 1.0e-6
+        @test voi_inf.active_upper <= voi_inf.perfect_dynamic + 1.0e-6
+        @test voi_inf.value_of_probing > 20.0
+        @test voi_inf.static_understates_learning
+        @test voi_inf.static_understates_evpi
+        @test isapprox(
+            voi_inf.structural_evpi,
+            evpi_structural_uncertainty(am_probe, :base, [0.5, 0.5]).evpi; atol = 1.0e-8
+        )
+
+        # Tables.jl & Base.show (compact, plain, markdown, html)
+        @test Tables.istable(DynamicVOIComparison)
+        @test length(collect(Tables.rows(voi_fh))) == 11
+        @test occursin("DynamicVOIComparison", sprint(show, voi_fh))
+        @test occursin("value_of_probing", sprint(show, MIME("text/plain"), voi_fh))
+        @test occursin("| metric |", sprint(show, MIME("text/markdown"), voi_fh))
+        @test occursin("<table>", sprint(show, MIME("text/html"), voi_fh))
     end
 
     @testset "AdaptiveManagementResilienceCoreExt" begin
