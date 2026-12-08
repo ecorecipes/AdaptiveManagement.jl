@@ -7,27 +7,43 @@
 # ------------------------------------------------------------------------------
 
 """
-    ParticleBeliefFilter(transition, obs_logpdf; n_particles = 400, ess_threshold = 0.5)
+    ParticleBeliefFilter(transition, obs_logpdf; n_particles = 400, ess_threshold = 0.5,
+                         rng = Xoshiro(1))
 
 Sequential Importance Resampling (SIR) particle filter for nonlinear, non-Gaussian
 ecological state estimation under imperfect observations.
 
 - `transition(x, u, rng) -> x_next`: stochastic state transition for a single particle
   (`x` is a `Vector{Float64}`, `u` is the applied control).
-- `obs_logpdf(y, x, u) -> Float64`: observation log-likelihood `log p(y | x, u)`.
+- `obs_logpdf(y, x, u) -> Float64`: observation log-likelihood `log p(y | x, u)`. Returning
+  `-Inf` assigns exact zero posterior weight to that particle; if all particles receive
+  `-Inf` log-weight (impossible evidence) or any particle receives `NaN` or `+Inf`,
+  [`update_particle_filter`](@ref) throws a [`POMDPDomainError`](@ref).
 - `n_particles`: number of particles (default `400`).
 - `ess_threshold`: systematic resampling fires when `ESS < ess_threshold * n_particles`.
+- `rng`: internal `AbstractRNG` stream (default `Xoshiro(1)`) used whenever callers omit
+  an explicit `rng` keyword in [`init_particle_filter`](@ref) or
+  [`update_particle_filter`](@ref), ensuring sequential filter steps advance the RNG stream
+  rather than repeating identical draws. Pass an explicit `rng` to those functions to
+  override the filter's internal stream.
 """
-struct ParticleBeliefFilter{F, L}
+struct ParticleBeliefFilter{F, L, R <: AbstractRNG}
     transition::F
     obs_logpdf::L
     n_particles::Int
     ess_threshold::Float64
+    rng::R
+end
+
+function ParticleBeliefFilter(
+        transition, obs_logpdf, n_particles::Int, ess_threshold::Float64
+    )
+    return ParticleBeliefFilter(transition, obs_logpdf, n_particles, ess_threshold, Xoshiro(1))
 end
 
 function ParticleBeliefFilter(
         transition, obs_logpdf; n_particles::Integer = 400,
-        ess_threshold::Real = 0.5
+        ess_threshold::Real = 0.5, rng::AbstractRNG = Xoshiro(1)
     )
     n_particles >= 10 ||
         throw(ArgumentError("n_particles must be at least 10, got $n_particles"))
@@ -35,7 +51,7 @@ function ParticleBeliefFilter(
         throw(ArgumentError("ess_threshold must lie in [0, 1], got $ess_threshold"))
     return ParticleBeliefFilter(
         transition, obs_logpdf, Int(n_particles),
-        Float64(ess_threshold)
+        Float64(ess_threshold), rng
     )
 end
 
@@ -45,14 +61,46 @@ end
 Immutable weighted particle approximation to the Bayesian posterior state distribution.
 
 Fields:
-- `particles::Matrix{Float64}`: size `(state_dim, n_particles)`, column `i` is particle `i`.
-- `weights::Vector{Float64}`: normalised nonnegative particle weights summing to 1.
-- `ess::Float64`: effective sample size `1 / ∑ w_i^2`.
+- `particles::Matrix{Float64}`: size `(state_dim, n_particles)`, column `i` is active
+  particle `i` propagated into the next filter step (equally weighted after resampling).
+- `weights::Vector{Float64}`: normalised nonnegative active particle weights summing to 1.
+- `ess::Float64`: active effective sample size `1 / ∑ weights[i]^2`.
+- `pre_resample_particles::Matrix{Float64}`: weighted particles at the current step prior
+  to systematic resampling (aliased to `particles` when resampling did not fire). Used by
+  [`particle_mean`](@ref) and [`particle_quantile`](@ref) to eliminate resampling Monte
+  Carlo noise (Rao–Blackwellised posterior summaries).
+- `pre_resample_weights::Vector{Float64}`: normalised weights prior to resampling (aliased
+  to `weights` when resampling did not fire).
+- `pre_resample_ess::Float64`: effective sample size `1 / ∑ pre_resample_weights[i]^2`
+  measured prior to resampling.
+- `resampled::Bool`: `true` if systematic resampling fired during the update producing this
+  state.
+- `loglik_increment::Float64`: exact SMC marginal log-likelihood increment
+  `log(∑_i w_{t-1, i} L(y_t | x_{t, i}, u_t))` for this update step (`0.0` at
+  initialisation).
+- `loglik::Float64`: cumulative marginal log-likelihood `∑_{s=1}^t loglik_increment_s`
+  (`0.0` at initialisation); see also [`particle_loglikelihood`](@ref).
 """
 struct ParticleState
     particles::Matrix{Float64}
     weights::Vector{Float64}
     ess::Float64
+    pre_resample_particles::Matrix{Float64}
+    pre_resample_weights::Vector{Float64}
+    pre_resample_ess::Float64
+    resampled::Bool
+    loglik_increment::Float64
+    loglik::Float64
+end
+
+function ParticleState(
+        particles::Matrix{Float64},
+        weights::Vector{Float64},
+        ess::Float64
+    )
+    return ParticleState(
+        particles, weights, ess, particles, weights, ess, false, 0.0, 0.0
+    )
 end
 
 _as_state_vec(x::Real) = Float64[Float64(x)]
@@ -61,14 +109,15 @@ _as_state_vec(x::Tuple) = Float64[Float64(v) for v in x]
 
 """
     init_particle_filter(pf::ParticleBeliefFilter, prior_sampler;
-                         rng = Xoshiro(1)) -> ParticleState
+                         rng = pf.rng) -> ParticleState
 
 Initialise a [`ParticleState`](@ref) by drawing `pf.n_particles` independent samples from
-`prior_sampler(rng)` with uniform weights.
+`prior_sampler(rng)` with uniform weights and `loglik = 0.0`. Defaults to advancing
+`pf.rng` so sequential calls do not silently reuse a fixed RNG seed.
 """
 function init_particle_filter(
         pf::ParticleBeliefFilter, prior_sampler;
-        rng::AbstractRNG = Xoshiro(1)
+        rng::AbstractRNG = pf.rng
     )
     first_x = _as_state_vec(prior_sampler(rng))
     d = length(first_x)
@@ -106,79 +155,129 @@ end
 
 """
     update_particle_filter(pf::ParticleBeliefFilter, state::ParticleState, u, y;
-                           rng = Xoshiro(1)) -> ParticleState
+                           rng = pf.rng) -> ParticleState
 
 Advance `state` by one step under control `u` and new observation `y`: propagates each
-particle through `pf.transition`, weights by `pf.obs_logpdf(y, x_next, u)`, normalises in
-log-space, and performs low-variance systematic resampling when `ESS < ess_threshold * N`.
+particle through `pf.transition`, weights by `pf.obs_logpdf(y, x_next, u)`, computes the
+exact SMC marginal log-likelihood increment `log(∑_i w_{t-1,i} L(y | x_{t,i}, u))`,
+normalises in log-space, retains the weighted pre-resampling ensemble for
+Rao–Blackwellised posterior summaries ([`particle_mean`](@ref),
+[`particle_quantile`](@ref)), and performs low-variance systematic resampling when
+`pre_resample_ess < ess_threshold * N`.
+
+Individual particles with `obs_logpdf == -Inf` receive exact weight `0.0`. Throws
+[`POMDPDomainError`](@ref) if all particles have zero observation likelihood (impossible
+evidence) or if `obs_logpdf` returns `NaN` or `+Inf`. Defaults to advancing `pf.rng`.
 """
 function update_particle_filter(
         pf::ParticleBeliefFilter, state::ParticleState, u, y;
-        rng::AbstractRNG = Xoshiro(1)
+        rng::AbstractRNG = pf.rng
     )
     d, n = size(state.particles)
+    length(state.weights) == n ||
+        throw(POMDPDomainError("particle weight length ($(length(state.weights))) != n_particles ($n)"))
+    n >= 1 || throw(POMDPDomainError("ParticleState must contain at least one particle"))
     P_next = Matrix{Float64}(undef, d, n)
     logw = Vector{Float64}(undef, n)
     for i in 1:n
         xi = view(state.particles, :, i)
         x_next = _as_state_vec(pf.transition(xi, u, rng))
         P_next[:, i] = x_next
-        lw_prev = state.weights[i] > 0.0 ? log(state.weights[i]) : -Inf
         ll = Float64(pf.obs_logpdf(y, x_next, u))
-        logw[i] = lw_prev + (isfinite(ll) ? ll : -1.0e6)
+        if isnan(ll) || (isinf(ll) && ll > 0.0)
+            throw(
+                POMDPDomainError(
+                    "obs_logpdf returned invalid log-likelihood $ll for particle $i; expected a finite value or -Inf"
+                )
+            )
+        end
+        wi_prev = state.weights[i]
+        lw_prev = wi_prev > 0.0 ? log(wi_prev) : -Inf
+        logw[i] = (isinf(lw_prev) || isinf(ll)) ? -Inf : lw_prev + ll
     end
     m = maximum(logw)
-    w = Vector{Float64}(undef, n)
-    if isfinite(m)
-        s = 0.0
-        for i in 1:n
-            wi = exp(logw[i] - m)
-            w[i] = wi
-            s += wi
-        end
-        if s > 0.0
-            w ./= s
-        else
-            fill!(w, 1.0 / n)
-        end
-    else
-        fill!(w, 1.0 / n)
+    isfinite(m) || throw(
+        POMDPDomainError(
+            "all particles received zero observation likelihood (maximum log-weight is -Inf); cannot update particle belief under impossible evidence"
+        )
+    )
+    w_pre = Vector{Float64}(undef, n)
+    s = 0.0
+    @inbounds for i in 1:n
+        lwi = logw[i]
+        wi = lwi == -Inf ? 0.0 : exp(lwi - m)
+        w_pre[i] = wi
+        s += wi
     end
-    ess = 1.0 / sum(abs2, w)
-    if ess < pf.ess_threshold * n
-        P_next, w = _systematic_resample(P_next, w, rng)
-        ess = Float64(n)
+    ll_inc = m + log(s)
+    cum_ll = state.loglik + ll_inc
+    inv_s = 1.0 / s
+    @inbounds for i in 1:n
+        w_pre[i] *= inv_s
     end
-    return ParticleState(P_next, w, ess)
+    ess_pre = 1.0 / sum(abs2, w_pre)
+    if ess_pre < pf.ess_threshold * n
+        P_post, w_post = _systematic_resample(P_next, w_pre, rng)
+        return ParticleState(
+            P_post, w_post, Float64(n), P_next, w_pre, ess_pre, true, ll_inc, cum_ll
+        )
+    end
+    return ParticleState(
+        P_next, w_pre, ess_pre, P_next, w_pre, ess_pre, false, ll_inc, cum_ll
+    )
 end
 
 """
     particle_mean(ps::ParticleState) -> Vector{Float64}
 
-Weighted posterior mean state estimate of `ps`.
+Weighted posterior mean state estimate of `ps`, computed from the weighted pre-resampling
+ensemble (`ps.pre_resample_particles * ps.pre_resample_weights`) to eliminate resampling
+noise.
 """
 function particle_mean(ps::ParticleState)
-    return ps.particles * ps.weights
+    return ps.pre_resample_particles * ps.pre_resample_weights
 end
 
 """
     particle_quantile(ps::ParticleState, q::Real; dim::Integer = 1) -> Float64
 
-Weighted posterior `q`-quantile (`0 ≤ q ≤ 1`) of state component `dim` in `ps`.
+Weighted posterior `q`-quantile (`0 ≤ q ≤ 1`) of state component `dim` in `ps`, computed
+from the weighted pre-resampling ensemble (`ps.pre_resample_particles`,
+`ps.pre_resample_weights`) while excluding zero-weight particles.
 """
 function particle_quantile(ps::ParticleState, q::Real; dim::Integer = 1)
     (isfinite(q) && 0.0 <= q <= 1.0) ||
         throw(ArgumentError("quantile q must lie in [0, 1], got $q"))
-    1 <= dim <= size(ps.particles, 1) ||
-        throw(ArgumentError("dim $dim out of bounds 1:$(size(ps.particles, 1))"))
-    vals = view(ps.particles, dim, :)
+    1 <= dim <= size(ps.pre_resample_particles, 1) ||
+        throw(
+        ArgumentError(
+            "dim $dim out of bounds 1:$(size(ps.pre_resample_particles, 1))"
+        )
+    )
+    vals = view(ps.pre_resample_particles, dim, :)
+    weights = ps.pre_resample_weights
     order = sortperm(vals)
     acc = 0.0
+    last_pos = last(order)
     for idx in order
-        acc += ps.weights[idx]
+        wi = weights[idx]
+        wi > 0.0 || continue
+        last_pos = idx
+        acc += wi
         acc >= q && return vals[idx]
     end
-    return vals[last(order)]
+    return vals[last_pos]
+end
+
+"""
+    particle_loglikelihood(ps::ParticleState) -> Float64
+
+Return the cumulative SMC marginal log-likelihood estimate `ps.loglik = ∑_t log p̂(y_t | y_{1:t-1}, u_{1:t})`
+accumulated across [`update_particle_filter`](@ref) calls. Inspect `ps.loglik_increment`
+for the most recent step's exact marginal log-likelihood increment.
+"""
+function particle_loglikelihood(ps::ParticleState)::Float64
+    return ps.loglik
 end
 
 # ------------------------------------------------------------------------------

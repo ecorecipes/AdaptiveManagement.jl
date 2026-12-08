@@ -13,6 +13,7 @@ init_particle_filter
 update_particle_filter
 particle_mean
 particle_quantile
+particle_loglikelihood
 ```
 
 ## Ecological Model Predictive Control

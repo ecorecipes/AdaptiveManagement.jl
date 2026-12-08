@@ -1432,6 +1432,47 @@ function _open_loop_pomdp(pomdp::EcologicalPOMDP{T}) where {T}
     return EcologicalPOMDP(pomdp.mdp, [:none], O_triv; signal_of = pomdp.signal_of)
 end
 
+# Exact deterministic finite-horizon open-loop α-vector dynamic programming when the pruned
+# α-vector cardinality stays within `max_vectors`. Because open-loop POMDPs emit only a
+# single trivial observation, each stage requires no observation cross-product.
+function _solve_open_loop_finite_exact(
+        ol_pomdp::EcologicalPOMDP, H::Int, b0_f::Vector{Float64};
+        max_vectors::Int = 2048
+    )
+    ns = n_states(ol_pomdp)
+    na = n_actions(ol_pomdp)
+    R = Matrix{Float64}(ol_pomdp.mdp.rewards)
+    γ = Float64(ol_pomdp.mdp.discount)
+    Ts = Matrix{Float64}[Matrix{Float64}(T) for T in ol_pomdp.mdp.transitions]
+    stages = Vector{Tuple{Matrix{Float64}, Vector{Int}}}(undef, H)
+    Γ = zeros(Float64, 1, ns)
+    acts = Int[1]
+    for stage in 1:H
+        m_prev = size(Γ, 1)
+        na * m_prev <= max_vectors || return nothing
+        Γ_cand = Matrix{Float64}(undef, na * m_prev, ns)
+        acts_cand = Vector{Int}(undef, na * m_prev)
+        row = 0
+        for a in 1:na
+            prop = Γ * Ts[a]
+            for k in 1:m_prev
+                row += 1
+                acts_cand[row] = a
+                @inbounds for s in 1:ns
+                    Γ_cand[row, s] = R[a, s] + γ * prop[k, s]
+                end
+            end
+        end
+        Γ, acts = prune_alpha_vectors(Γ_cand, acts_cand)
+        stages[stage] = (Γ, acts)
+    end
+    lb = Float64(alpha_value(Γ, b0_f))
+    return AlphaVectorPolicy{Float64}(
+        state_labels(ol_pomdp), action_labels(ol_pomdp), Γ, acts,
+        :finite_horizon_exact, lb, lb, 0.0, nothing, stages, H, true
+    )
+end
+
 # Exact memoised evaluation of a fixed-action belief policy over a finite horizon H.
 function _eval_policy_finite!(
         memo::Dict{Tuple{Int, Vector{Float64}}, Float64},
@@ -1450,6 +1491,38 @@ function _eval_policy_finite!(
             b_next, p = _fast_belief_update(K, b)
             p <= 1.0e-14 && continue
             v += γ * p * _eval_policy_finite!(memo, R, kernels, γ, pol, n - 1, b_next)
+        end
+    end
+    memo[key] = v
+    return v
+end
+
+# Budgeted deterministic evaluation for long horizons H > 15: evaluates the exact belief
+# recursion deterministically whenever the reachable memo stays within `max_nodes`, and
+# returns `nothing` if the observation tree exceeds the budget.
+function _eval_policy_finite_budgeted!(
+        memo::Dict{Tuple{Int, Vector{Float64}}, Float64},
+        R::Matrix{Float64}, kernels, γ::Float64,
+        pol::AlphaVectorPolicy{Float64}, n::Int, b::Vector{Float64},
+        max_nodes::Int
+    )::Union{Nothing, Float64}
+    n == 0 && return 0.0
+    key = (n, round.(b; sigdigits = 10))
+    found = get(memo, key, nothing)
+    found === nothing || return found
+    length(memo) >= max_nodes && return nothing
+    rem = pol.stage_vectors === nothing ? nothing : min(n, length(pol.stage_vectors))
+    a = _alpha_best_action_index(pol, b; remaining = rem)
+    v = dot(view(R, a, :), b)
+    if n > 1
+        for K in kernels[a]
+            b_next, p = _fast_belief_update(K, b)
+            p <= 1.0e-14 && continue
+            sub = _eval_policy_finite_budgeted!(
+                memo, R, kernels, γ, pol, n - 1, b_next, max_nodes
+            )
+            sub === nothing && return nothing
+            v += γ * p * sub
         end
     end
     memo[key] = v
@@ -1531,11 +1604,13 @@ function adaptive_value_decomposition(
         H = Int(horizon)
         mdp_fh = finite_horizon_mdp(pomdp.mdp; horizon = H)
         perfect = dot(b0_f, Float64.(view(mdp_fh.values, 1, :)))
-        ol_pol = solve_pbvi(
-            ol_pomdp; b0 = b0_f, horizon = H, n_beliefs = n_beliefs,
-            exact_2d = true,
-            rng
-        )
+        ol_exact = _solve_open_loop_finite_exact(ol_pomdp, H, b0_f)
+        ol_pol = ol_exact === nothing ?
+            solve_pbvi(
+                ol_pomdp; b0 = b0_f, horizon = H, n_beliefs = n_beliefs,
+                exact_2d = true,
+                rng
+            ) : ol_exact
         fixed_plan = Float64(alpha_value(ol_pol, b0_f; remaining = H))
         act_pol = solve_pbvi(
             pomdp; b0 = b0_f, horizon = H, n_beliefs = n_beliefs, exact_2d = true,
@@ -1549,14 +1624,22 @@ function adaptive_value_decomposition(
             memo = Dict{Tuple{Int, Vector{Float64}}, Float64}()
             _eval_policy_finite!(memo, R, kernels, γ, ol_pol, H, b0_f)
         else
-            # Monte Carlo expectation under passive policy clamped within [fixed_plan, active]
-            n_mc = 400
-            acc = 0.0
-            for _ in 1:n_mc
-                sim = simulate_pomdp(pomdp, ol_pol, b0_f; horizon = H, rng)
-                acc += sim.discounted_return
+            memo = Dict{Tuple{Int, Vector{Float64}}, Float64}()
+            exact_p = _eval_policy_finite_budgeted!(
+                memo, R, kernels, γ, ol_pol, H, b0_f, 50_000
+            )
+            if exact_p !== nothing
+                exact_p
+            else
+                # Monte Carlo expectation under passive policy clamped within [fixed_plan, active]
+                n_mc = 400
+                acc = 0.0
+                for _ in 1:n_mc
+                    sim = simulate_pomdp(pomdp, ol_pol, b0_f; horizon = H, rng)
+                    acc += sim.discounted_return
+                end
+                clamp(acc / n_mc, fixed_plan, active)
             end
-            clamp(acc / n_mc, fixed_plan, active)
         end
         active = max(active, passive)
         return AdaptiveValueDecomposition(

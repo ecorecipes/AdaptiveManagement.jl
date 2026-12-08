@@ -33,10 +33,12 @@ end
 """
     POMDPDomainError(msg)
 
-Thrown when an [`EcologicalPOMDP`](@ref), [`AdaptiveModelPOMDP`](@ref), or belief vector
-violates its domain invariants: an observation kernel that is not column-stochastic,
-mismatched observation or state dimensions, an invalid `signal_of` convention, a belief
-that does not lie on the probability simplex, or incompatible competing models.
+Thrown when an [`EcologicalPOMDP`](@ref), [`AdaptiveModelPOMDP`](@ref), belief vector, or
+[`ParticleBeliefFilter`](@ref) violates its domain invariants: an observation kernel that
+is not column-stochastic, mismatched observation or state dimensions, an invalid
+`signal_of` convention, a belief that does not lie on the probability simplex, incompatible
+competing models, impossible particle-filter evidence (all particles have zero likelihood),
+or a non-finite (`NaN` / `+Inf`) observation log-likelihood.
 """
 struct POMDPDomainError <: AdaptiveManagementError
     msg::String

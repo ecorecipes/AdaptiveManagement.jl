@@ -69,7 +69,8 @@ export ContinuousSDP, ContinuousSDPResult, quadrature_rule, solve_continuous_sdp
 
 # Ecological Model Predictive Control & Particle Belief Filter
 export ParticleBeliefFilter, ParticleState, init_particle_filter, update_particle_filter,
-    particle_mean, particle_quantile, EcologicalMPC, mpc_action, simulate_mpc
+    particle_mean, particle_quantile, particle_loglikelihood, EcologicalMPC, mpc_action,
+    simulate_mpc
 
 # Chance-Constrained / Guardrailed Control & Risk-Sensitive MDPs
 export ResilienceGuardrailSpec, GuardrailedCMDP, GuardrailedCMDPProgram,

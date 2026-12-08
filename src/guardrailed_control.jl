@@ -779,8 +779,8 @@ end
 
 function _extract_mpc_particles(x0)
     if x0 isa ParticleState
-        d, n = size(x0.particles)
-        return x0.particles, x0.weights, d == 1
+        d = size(x0.pre_resample_particles, 1)
+        return x0.pre_resample_particles, x0.pre_resample_weights, d == 1
     elseif x0 isa Real
         return reshape(Float64[Float64(x0)], 1, 1), Float64[1.0], true
     else

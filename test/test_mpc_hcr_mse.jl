@@ -43,6 +43,186 @@ using AdaptiveManagement
         @test q25 <= m <= q75
     end
 
+    @testset "ParticleBeliefFilter evidence handling, exact HMM loglik, pre-resampling RB, and RNG hygiene" begin
+        # 1. Impossible evidence throws POMDPDomainError; NaN/+Inf throw POMDPDomainError;
+        #    individual -Inf particles get exact 0.0 weight and are excluded from quantiles.
+        pf_imp = ParticleBeliefFilter(
+            (x, u, rng) -> x,
+            (y, x, u) -> x[1] == y ? 0.0 : -Inf;
+            n_particles = 20, ess_threshold = 0.0
+        )
+        ps_init = init_particle_filter(
+            pf_imp,
+            r -> Float64[rand(r) < 0.5 ? 0.0 : 1.0];
+            rng = Xoshiro(31)
+        )
+        # All particles impossible (y = 99 matches neither 0.0 nor 1.0)
+        @test_throws POMDPDomainError update_particle_filter(
+            pf_imp, ps_init, 0.0, 99.0; rng = Xoshiro(32)
+        )
+        # Partial impossible particles: x == 0.0 gets exact weight 0.0, x == 1.0 gets uniform weight
+        ps_part = update_particle_filter(pf_imp, ps_init, 0.0, 1.0; rng = Xoshiro(33))
+        for i in 1:(pf_imp.n_particles)
+            if ps_part.particles[1, i] == 0.0
+                @test ps_part.weights[i] == 0.0
+            else
+                @test ps_part.weights[i] > 0.0
+            end
+        end
+        @test isapprox(particle_mean(ps_part)[1], 1.0; atol = 1.0e-14)
+        @test particle_quantile(ps_part, 0.0) == 1.0
+        @test particle_quantile(ps_part, 1.0) == 1.0
+
+        pf_nan = ParticleBeliefFilter((x, u, rng) -> x, (y, x, u) -> NaN; n_particles = 10)
+        ps_n0 = init_particle_filter(pf_nan, _ -> Float64[1.0]; rng = Xoshiro(1))
+        @test_throws POMDPDomainError update_particle_filter(pf_nan, ps_n0, 0.0, 0.0)
+
+        pf_pinf = ParticleBeliefFilter((x, u, rng) -> x, (y, x, u) -> Inf; n_particles = 10)
+        ps_p0 = init_particle_filter(pf_pinf, _ -> Float64[1.0]; rng = Xoshiro(1))
+        @test_throws POMDPDomainError update_particle_filter(pf_pinf, ps_p0, 0.0, 0.0)
+
+        # 2. Exact SMC marginal log-likelihood vs exact 2-state HMM forward filter
+        T_hmm = [0.85 0.25; 0.15 0.75] # column-stochastic: T[s', s]
+        O_hmm = [0.9 0.2; 0.1 0.8]     # O[y, s']
+        b0_hmm = [0.6, 0.4]
+        ys_hmm = [1, 2, 1, 1, 2, 2]
+
+        # Exact HMM forward log-likelihood increments & cumulative log-likelihood
+        b_ex = copy(b0_hmm)
+        exact_inc = Float64[]
+        exact_means = Float64[]
+        for y in ys_hmm
+            b_pred = T_hmm * b_ex
+            unnorm = O_hmm[y, :] .* b_pred
+            z_t = sum(unnorm)
+            push!(exact_inc, log(z_t))
+            b_ex = unnorm ./ z_t
+            push!(exact_means, b_ex[1] * 1.0 + b_ex[2] * 2.0)
+        end
+        exact_ll = sum(exact_inc)
+        exact_Z = exp(exact_ll)
+
+        trans_hmm = (x, u, r) -> begin
+            s = x[1] < 1.5 ? 1 : 2
+            p1 = T_hmm[1, s]
+            Float64[rand(r) < p1 ? 1.0 : 2.0]
+        end
+        obs_hmm = (y, x, u) -> begin
+            s = x[1] < 1.5 ? 1 : 2
+            log(O_hmm[y, s])
+        end
+        prior_hmm = r -> Float64[rand(r) < b0_hmm[1] ? 1.0 : 2.0]
+
+        # 2a. Exact 1e-14 machine-precision verification of non-resampling log-likelihood
+        #     recursion (static 2-state HMM with exact 50/50 initial particle support)
+        pf_static = ParticleBeliefFilter(
+            (x, u, r) -> x, obs_hmm; n_particles = 20, ess_threshold = 0.0
+        )
+        P_static = reshape(Float64[i <= 10 ? 1.0 : 2.0 for i in 1:20], 1, 20)
+        ps_st = ParticleState(P_static, fill(0.05, 20), 20.0)
+        b_st = [0.5, 0.5]
+        ll_st_exact = 0.0
+        for y in ys_hmm
+            unnorm = O_hmm[y, :] .* b_st
+            z_t = sum(unnorm)
+            ll_inc_ex = log(z_t)
+            ll_st_exact += ll_inc_ex
+            b_st = unnorm ./ z_t
+            ps_st = update_particle_filter(pf_static, ps_st, 0.0, y; rng = Xoshiro(1))
+            @test !ps_st.resampled
+            @test isapprox(ps_st.loglik_increment, ll_inc_ex; atol = 1.0e-13)
+            @test isapprox(particle_loglikelihood(ps_st), ll_st_exact; atol = 1.0e-13)
+            @test isapprox(particle_mean(ps_st)[1], b_st[1] * 1.0 + b_st[2] * 2.0; atol = 1.0e-13)
+        end
+
+        # 2b. Full stochastic 2-state HMM with systematic resampling (ess_threshold = 0.5)
+        pf_hmm = ParticleBeliefFilter(
+            trans_hmm, obs_hmm; n_particles = 10_000, ess_threshold = 0.5
+        )
+        rng_hmm = Xoshiro(707)
+        ps = init_particle_filter(pf_hmm, prior_hmm; rng = rng_hmm)
+        @test particle_loglikelihood(ps) == 0.0
+        @test ps.loglik_increment == 0.0
+        inc_sum = 0.0
+        for (t, y) in enumerate(ys_hmm)
+            ps = update_particle_filter(pf_hmm, ps, 0.0, y; rng = rng_hmm)
+            inc_sum += ps.loglik_increment
+            @test abs(ps.loglik_increment - exact_inc[t]) < 0.025
+            @test abs(particle_mean(ps)[1] - exact_means[t]) < 0.025
+        end
+        @test isapprox(particle_loglikelihood(ps), inc_sum; atol = 1.0e-13)
+        @test isapprox(ps.loglik, exact_ll; atol = 0.035)
+
+        # Unbiasedness of SMC marginal likelihood Z_hat = exp(loglik) for both resampling and SIS
+        for thr in (0.5, 0.0)
+            n_reps = 150
+            z_hats = Vector{Float64}(undef, n_reps)
+            pf_unb = ParticleBeliefFilter(
+                trans_hmm, obs_hmm; n_particles = 150, ess_threshold = thr
+            )
+            for rep in 1:n_reps
+                rr = Xoshiro(9000 + rep)
+                ps_u = init_particle_filter(pf_unb, prior_hmm; rng = rr)
+                for y in ys_hmm
+                    ps_u = update_particle_filter(pf_unb, ps_u, 0.0, y; rng = rr)
+                end
+                z_hats[rep] = exp(particle_loglikelihood(ps_u))
+            end
+            z_se = sqrt(sum(abs2, z_hats .- mean(z_hats)) / (n_reps * (n_reps - 1)))
+            @test abs(mean(z_hats) - exact_Z) < 4.0 * z_se
+        end
+
+        # 3. Pre-resampling Rao-Blackwellised summary strictly reduces variance over resampled mean
+        pf_rb = ParticleBeliefFilter(
+            (x, u, r) -> Float64[x[1] + randn(r)],
+            (y, x, u) -> -0.5 * ((y - x[1]) / 0.6)^2;
+            n_particles = 30, ess_threshold = 1.0
+        )
+        n_trials = 400
+        pre_means = Vector{Float64}(undef, n_trials)
+        post_means = Vector{Float64}(undef, n_trials)
+        for rep in 1:n_trials
+            rr = Xoshiro(5000 + rep)
+            ps0 = init_particle_filter(pf_rb, r -> Float64[randn(r)]; rng = rr)
+            ps1 = update_particle_filter(pf_rb, ps0, 0.0, 1.5; rng = rr)
+            @test ps1.resampled
+            @test ps1.pre_resample_ess < 30.0
+            @test ps1.ess == 30.0
+            @test isapprox(
+                particle_mean(ps1), ps1.pre_resample_particles * ps1.pre_resample_weights;
+                atol = 1.0e-14
+            )
+            pre_means[rep] = particle_mean(ps1)[1]
+            post_means[rep] = (ps1.particles * ps1.weights)[1]
+        end
+        var_pre = sum(abs2, pre_means .- mean(pre_means)) / (n_trials - 1)
+        var_post = sum(abs2, post_means .- mean(post_means)) / (n_trials - 1)
+        @test var_pre < var_post
+
+        # 4. RNG stream hygiene: omitted `rng` advances internal `pf.rng` rather than repeating
+        #    identical draws across sequential calls, while remaining reproducible per filter.
+        pf_rng1 = ParticleBeliefFilter(
+            (x, u, r) -> Float64[randn(r)],
+            (y, x, u) -> -0.5 * (x[1] - y)^2;
+            n_particles = 25, ess_threshold = 0.0, rng = Xoshiro(77)
+        )
+        s0_a = init_particle_filter(pf_rng1, r -> Float64[randn(r)])
+        s1_a = update_particle_filter(pf_rng1, s0_a, 0.0, 0.0)
+        s2_a = update_particle_filter(pf_rng1, s1_a, 0.0, 0.0)
+        @test s1_a.particles != s2_a.particles
+
+        pf_rng2 = ParticleBeliefFilter(
+            (x, u, r) -> Float64[randn(r)],
+            (y, x, u) -> -0.5 * (x[1] - y)^2;
+            n_particles = 25, ess_threshold = 0.0, rng = Xoshiro(77)
+        )
+        s0_b = init_particle_filter(pf_rng2, r -> Float64[randn(r)])
+        s1_b = update_particle_filter(pf_rng2, s0_b, 0.0, 0.0)
+        s2_b = update_particle_filter(pf_rng2, s1_b, 0.0, 0.0)
+        @test s1_a.particles == s1_b.particles
+        @test s2_a.particles == s2_b.particles
+    end
+
     @testset "EcologicalMPC with viability state floor and particle filter" begin
         r, K = 0.55, 100.0
         dyn(x, u) = max(0.0, (x - u) + r * (x - u) * (1.0 - (x - u) / K))

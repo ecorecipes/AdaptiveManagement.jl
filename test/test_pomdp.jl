@@ -54,6 +54,59 @@ using AdaptiveManagement
             pomdp_next, [0.6, 0.6], :survey,
             :present
         )
+
+        # Deterministic exact finite-horizon open-loop & passive evaluation (including H > 15)
+        pomdp_f64 = EcologicalPOMDP(
+            states, actions, obs,
+            [Float64.(T_u), Float64.(T_m), Float64.(T_u)],
+            [Float64.(O_p), Float64.(O_p), Float64.(O_s)],
+            Float64.(R); discount = 0.9, signal_of = :next
+        )
+        d20_a = adaptive_value_decomposition(
+            pomdp_f64, [0.5, 0.5]; horizon = 20, rng = Xoshiro(1)
+        )
+        d20_b = adaptive_value_decomposition(
+            pomdp_f64, [0.5, 0.5]; horizon = 20, rng = Xoshiro(999)
+        )
+        @test d20_a.open_loop_policy.method === :finite_horizon_exact
+        @test isapprox(d20_a.fixed_plan, d20_b.fixed_plan; atol = 1.0e-14)
+        @test isapprox(d20_a.passive, d20_b.passive; atol = 1.0e-14)
+        @test d20_a.fixed_plan <= d20_a.passive + 1.0e-12
+        @test d20_a.passive <= d20_a.active + 1.0e-12
+        @test d20_a.active <= d20_a.perfect + 1.0e-12
+
+        # Exact multi-state (3-state) finite-horizon open-loop DP matches brute-force enumeration
+        T3 = [
+            [0.7 0.2 0.0; 0.25 0.6 0.25; 0.05 0.2 0.75],
+            [0.3 0.05 0.0; 0.45 0.45 0.15; 0.25 0.5 0.85],
+            [0.7 0.2 0.0; 0.25 0.6 0.25; 0.05 0.2 0.75],
+        ]
+        O3_w = [0.6 0.3 0.1; 0.3 0.4 0.3; 0.1 0.3 0.6]
+        O3_s = [0.9 0.08 0.02; 0.08 0.84 0.08; 0.02 0.08 0.9]
+        R3 = [0.0 12.0 35.0; -8.0 6.0 28.0; -3.0 9.0 32.0]
+        p3 = EcologicalPOMDP(
+            [:poor, :fair, :good], [:wait, :restore, :survey],
+            [:o1, :o2, :o3], T3, [O3_w, O3_w, O3_s], R3; discount = 0.9
+        )
+        b3 = [0.5, 0.3, 0.2]
+        d3_a = adaptive_value_decomposition(p3, b3; horizon = 5, rng = Xoshiro(1))
+        d3_b = adaptive_value_decomposition(p3, b3; horizon = 5, rng = Xoshiro(77))
+        @test d3_a.open_loop_policy.method === :finite_horizon_exact
+        @test isapprox(d3_a.fixed_plan, d3_b.fixed_plan; atol = 1.0e-14)
+        # Brute-force over all 3^5 = 243 open-loop action sequences
+        best_ol = -Inf
+        for a1 in 1:3, a2 in 1:3, a3 in 1:3, a4 in 1:3, a5 in 1:3
+            b = copy(b3)
+            val = 0.0
+            disc = 1.0
+            for a in (a1, a2, a3, a4, a5)
+                val += disc * sum(R3[a, s] * b[s] for s in 1:3)
+                b = T3[a] * b
+                disc *= 0.9
+            end
+            val > best_ol && (best_ol = val)
+        end
+        @test isapprox(d3_a.fixed_plan, best_ol; atol = 1.0e-12)
     end
 
     @testset "3-patch cryptic metapopulation POMDP (8 states): QMDP, FIB, PBVI, Perseus, SARSOP" begin
