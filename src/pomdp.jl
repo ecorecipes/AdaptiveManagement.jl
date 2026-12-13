@@ -2022,28 +2022,65 @@ function active_adaptive_policy(
     end
 end
 
+function _eval_policy_vec(mdp::EcologicalMDP, pol_vec::AbstractVector{Int})
+    ns = n_states(mdp)
+    P = zeros(Float64, ns, ns)
+    r = zeros(Float64, ns)
+    @inbounds for s in 1:ns
+        a = pol_vec[s]
+        r[s] = Float64(mdp.rewards[a, s])
+        T_a = mdp.transitions[a]
+        for sp in 1:ns
+            P[sp, s] = Float64(T_a[sp, s])
+        end
+    end
+    A = Matrix{Float64}(I, ns, ns) .- Float64(mdp.discount) .* transpose(P)
+    return A \ r
+end
+
+function _mixture_policy_value(
+        am::AdaptiveModelPOMDP, px::Vector{Float64}, w::Vector{Float64},
+        pol_vec::AbstractVector{Int}
+    )
+    nm = length(am.models)
+    vals = Vector{Float64}(undef, nm)
+    total = 0.0
+    @inbounds for m in 1:nm
+        vm = dot(px, _eval_policy_vec(am.models[m], pol_vec))
+        vals[m] = vm
+        total += w[m] * vm
+    end
+    return total, vals
+end
+
 """
     evpi_structural_uncertainty(am::AdaptiveModelPOMDP, physical_state,
-                                model_weights; tol = 1e-10) -> NamedTuple
+                                model_weights; tol = 1e-10,
+                                max_enumerate = 4096) -> NamedTuple
 
-Compute the exact Expected Value of Perfect Information (EVPI) of resolving structural model
+Compute the Expected Value of Perfect Information (EVPI) of resolving structural model
 uncertainty in `am` at `physical_state` (index, `Symbol`, or distribution) under prior
 `model_weights`:
 
 - `perfect_value`: `∑_m w_m V^{(m)*}(x_0)`, expected value when the true model is known.
-- `no_learning_value`: `∑_m w_m V^{(m), π_bar}(x_0)`, true expected value under the prior
-  mixture when applying the optimal fixed-weight policy `π_bar` of the model-averaged MDP
-  without learning.
+- `no_learning_value`: `max_π ∑_m w_m V^{(m), π}(x_0)`, expected value of the optimal
+  stationary deterministic policy `π` applied across the prior model mixture without
+  learning. When `n_actions^n_states ≤ max_enumerate` this maximum is found by exact
+  enumeration over all stationary deterministic policies; for larger MDPs it is found by
+  multi-start policy coordinate ascent seeded from the model-averaged and per-model optimal
+  policies.
 - `evpi = perfect_value - no_learning_value ≥ 0`.
 - `model_values`: vector of optimal values `[V^{(m)*}(x_0)]` per model.
-- `fixed_policy_values`: vector `[V^{(m), π_bar}(x_0)]` per model.
-- `fixed_policy`: the model-averaged [`MDPPolicy`](@ref).
+- `fixed_policy_values`: vector `[V^{(m), π*}(x_0)]` per model.
+- `fixed_policy`: the optimal no-learning stationary [`MDPPolicy`](@ref).
 """
 function evpi_structural_uncertainty(
         am::AdaptiveModelPOMDP, physical_state,
-        model_weights::AbstractVector{<:Real}; tol::Real = 1.0e-10
+        model_weights::AbstractVector{<:Real};
+        tol::Real = 1.0e-10, max_enumerate::Int = 4096
     )
     nx = length(am.physical_states)
+    na = length(am.actions)
     nm = length(am.models)
     _check_probability_vector(model_weights, nm, "model_weights", POMDPDomainError)
     w = Float64[Float64(v) for v in model_weights]
@@ -2062,13 +2099,89 @@ function evpi_structural_uncertainty(
     model_pols = [value_iteration(m; tol) for m in am.models]
     model_values = Float64[dot(px, Float64.(p.values)) for p in model_pols]
     perfect_value = dot(w, model_values)
+
     avg_mdp = _averaged_mdp(am, w)
-    fixed_policy = value_iteration(avg_mdp; tol)
-    fixed_policy_values = Float64[
-        dot(px, Float64.(evaluate_policy(m, fixed_policy)))
-            for m in am.models
-    ]
-    no_learning_value = dot(w, fixed_policy_values)
+    avg_policy = value_iteration(avg_mdp; tol)
+
+    # Optimize the true prior-mixture objective ∑_m w_m V^(m),π(x0) over stationary policies.
+    n_policies_f = Float64(na)^nx
+    best_pol = copy(avg_policy.policy)
+    best_val, best_mvals = _mixture_policy_value(am, px, w, best_pol)
+
+    if n_policies_f <= max_enumerate
+        n_policies = Int(round(n_policies_f))
+        cand = Vector{Int}(undef, nx)
+        for idx in 0:(n_policies - 1)
+            rem = idx
+            @inbounds for s in 1:nx
+                cand[s] = (rem % na) + 1
+                rem ÷= na
+            end
+            val, mvals = _mixture_policy_value(am, px, w, cand)
+            if val > best_val + 1.0e-12
+                best_val = val
+                best_mvals = mvals
+                copyto!(best_pol, cand)
+            end
+        end
+    else
+        # Multi-start coordinate ascent seeded from model-averaged and per-model optimal policies
+        seeds = Vector{Vector{Int}}()
+        push!(seeds, copy(avg_policy.policy))
+        for mp in model_pols
+            push!(seeds, copy(mp.policy))
+        end
+        for seed_pol in seeds
+            cur = copy(seed_pol)
+            cur_val, cur_mvals = _mixture_policy_value(am, px, w, cur)
+            improved = true
+            while improved
+                improved = false
+                for s in 1:nx
+                    orig_a = cur[s]
+                    best_a = orig_a
+                    for a in 1:na
+                        a == orig_a && continue
+                        cur[s] = a
+                        val, mvals = _mixture_policy_value(am, px, w, cur)
+                        if val > cur_val + 1.0e-12
+                            cur_val = val
+                            cur_mvals = mvals
+                            best_a = a
+                            improved = true
+                        end
+                    end
+                    cur[s] = best_a
+                end
+            end
+            if cur_val > best_val + 1.0e-12
+                best_val = cur_val
+                best_mvals = cur_mvals
+                copyto!(best_pol, cur)
+            end
+        end
+    end
+
+    # Construct an MDPPolicy representing the optimal stationary no-learning policy
+    mix_values = zeros(Float64, nx)
+    for m in 1:nm
+        mix_values .+= w[m] .* _eval_policy_vec(am.models[m], best_pol)
+    end
+    fixed_policy = MDPPolicy{Float64}(
+        copy(am.physical_states),
+        copy(am.actions),
+        best_pol,
+        nothing,
+        mix_values,
+        copy(avg_policy.q_values),
+        n_policies_f <= max_enumerate ? :mixture_exact : :mixture_coordinate_ascent,
+        1,
+        0.0,
+        true,
+        false,
+    )
+    fixed_policy_values = best_mvals
+    no_learning_value = best_val
     evpi_val = max(0.0, perfect_value - no_learning_value)
     return (;
         evpi = evpi_val, perfect_value, no_learning_value, model_values,

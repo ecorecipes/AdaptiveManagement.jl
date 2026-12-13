@@ -298,6 +298,33 @@ using AdaptiveManagement
         @test ev.evpi >= 0.0
         @test ev.perfect_value >= ev.no_learning_value - 1.0e-12
 
+        # AdaptiveManagement-001: verify exact mixture optimum across all 2^3 = 8 stationary
+        # policies on random 3-state, 2-action, 2-model MDPs (strictly improving on averaged-MDP policy)
+        rng_ev = Xoshiro(2026)
+        states3 = [:s1, :s2, :s3]
+        acts2 = [:a1, :a2]
+        for _ in 1:25
+            mdps = map(1:2) do _
+                Ts = map(1:2) do _
+                    M = rand(rng_ev, 3, 3) .+ 0.05
+                    M ./ sum(M; dims = 1)
+                end
+                R = rand(rng_ev, 2, 3) .* 2.0 .- 0.5
+                EcologicalMDP(states3, acts2, Ts, R; discount = 0.9)
+            end
+            am3 = AdaptiveModelPOMDP((; m1 = mdps[1], m2 = mdps[2]))
+            res3 = evpi_structural_uncertainty(am3, :s1, [0.5, 0.5])
+            best_bf = -Inf
+            for a1 in 1:2, a2 in 1:2, a3 in 1:2
+                pol = [a1, a2, a3]
+                v1 = evaluate_policy(mdps[1], pol)[1]
+                v2 = evaluate_policy(mdps[2], pol)[1]
+                best_bf = max(best_bf, 0.5 * (v1 + v2))
+            end
+            @test res3.no_learning_value ≈ best_bf atol = 1.0e-8
+            @test res3.evpi ≈ max(0.0, res3.perfect_value - best_bf) atol = 1.0e-8
+        end
+
         passive_pol = passive_adaptive_policy(am)
         @test passive_pol(b0, 1) in packages
         active_pol = active_adaptive_policy(
