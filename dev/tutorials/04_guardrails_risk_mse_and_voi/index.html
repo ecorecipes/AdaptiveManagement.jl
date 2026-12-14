@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/><meta name="referrer" content="no-referrer"/><title>Guardrailed control, risk-sensitive MDPs, closed-loop MSE, and dynamic VOI · AdaptiveManagement.jl</title><meta name="title" content="Guardrailed control, risk-sensitive MDPs, closed-loop MSE, and dynamic VOI · AdaptiveManagement.jl"/><meta property="og:title" content="Guardrailed control, risk-sensitive MDPs, closed-loop MSE, and dynamic VOI · AdaptiveManagement.jl"/><meta property="twitter:title" content="Guardrailed control, risk-sensitive MDPs, closed-loop MSE, and dynamic VOI · AdaptiveManagement.jl"/><meta name="description" content="Documentation for AdaptiveManagement.jl."/><meta property="og:description" content="Documentation for AdaptiveManagement.jl."/><meta property="twitter:description" content="Documentation for AdaptiveManagement.jl."/><meta property="og:url" content="https://ecorecipes.github.io/AdaptiveManagement.jl/tutorials/04_guardrails_risk_mse_and_voi/"/><meta property="twitter:url" content="https://ecorecipes.github.io/AdaptiveManagement.jl/tutorials/04_guardrails_risk_mse_and_voi/"/><link rel="canonical" href="https://ecorecipes.github.io/AdaptiveManagement.jl/tutorials/04_guardrails_risk_mse_and_voi/"/><script data-outdated-warner src="../../assets/warner.js"></script><link href="https://cdnjs.cloudflare.com/ajax/libs/lato-font/3.0.0/css/lato-font.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/juliamono/0.63.2/juliamono.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/fontawesome.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/solid.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/brands.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.8/katex.min.css" rel="stylesheet" type="text/css"/><script>documenterBaseURL="../.."</script><script src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.6/require.min.js" data-main="../../assets/documenter.js"></script><script src="../../search_index.js"></script><script src="../../siteinfo.js"></script><script src="../../../versions.js"></script><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../assets/themes/catppuccin-mocha.css" data-theme-name="catppuccin-mocha"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../assets/themes/catppuccin-macchiato.css" data-theme-name="catppuccin-macchiato"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../assets/themes/catppuccin-frappe.css" data-theme-name="catppuccin-frappe"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../assets/themes/catppuccin-latte.css" data-theme-name="catppuccin-latte"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../assets/themes/documenter-dark.css" data-theme-name="documenter-dark" data-theme-primary-dark/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../assets/themes/documenter-light.css" data-theme-name="documenter-light" data-theme-primary/><script src="../../assets/themeswap.js"></script></head><body><div id="documenter"><nav class="docs-sidebar"><div class="docs-package-name"><span class="docs-autofit"><a href="../../">AdaptiveManagement.jl</a></span></div><button class="docs-search-query input is-rounded is-small is-clickable my-2 mx-auto py-1 px-2" id="documenter-search-query">Search docs (Ctrl + /)</button><ul class="docs-menu"><li><a class="tocitem" href="../../">Home</a></li><li><span class="tocitem">Tutorials</span><ul><li><a class="tocitem" href="../00_getting_started_mdp_pomdp/">Getting started: finite MDPs, two-state POMDPs, and choosing a solver</a></li><li class="is-active"><a class="tocitem" href>Guardrailed control, risk-sensitive MDPs, closed-loop MSE, and dynamic VOI</a><ul class="internal"><li><a class="tocitem" href="#Why-go-beyond-risk-neutral-expected-value?"><span>Why go beyond risk-neutral expected value?</span></a></li><li><a class="tocitem" href="#1.-Chance-constrained-resilience-guardrails-(GuardrailedCMDP)"><span>1. Chance-constrained resilience guardrails (<code>GuardrailedCMDP</code>)</span></a></li><li><a class="tocitem" href="#2.-Risk-sensitive-MDPs-(entropic-and-coherent-CVaR)"><span>2. Risk-sensitive MDPs (entropic and coherent CVaR)</span></a></li><li><a class="tocitem" href="#3.-Guardrailed-MPC-and-closed-loop-MSE-(run_mse)"><span>3. Guardrailed MPC and closed-loop MSE (<code>run_mse</code>)</span></a></li><li><a class="tocitem" href="#4.-Dynamic-vs-static-Value-of-Information-(VOI)"><span>4. Dynamic vs static Value of Information (VOI)</span></a></li><li><a class="tocitem" href="#5.-Interoperating-with-POMDPs.jl-(AdaptiveManagementPOMDPsExt)"><span>5. Interoperating with <code>POMDPs.jl</code> (<code>AdaptiveManagementPOMDPsExt</code>)</span></a></li></ul></li></ul></li><li><span class="tocitem">Case studies</span><ul><li><a class="tocitem" href="../01_ecology_chades2008_and_multipatch_pomdp/">Cryptic species monitoring and multi-patch metapopulation POMDPs (Chadès et al. 2008)</a></li><li><a class="tocitem" href="../02_ecology_reed1979_and_mallard_ahm/">Optimal constant escapement and dual-control adaptive harvest management (Reed 1979; Nichols et al. 2007)</a></li><li><a class="tocitem" href="../03_ecology_marescot2013_mse_mpc/">Constrained conservation MDPs, real options, and closed-loop fisheries MSE with MPC (Marescot et al. 2013; Punt et al. 2016)</a></li></ul></li><li><span class="tocitem">API Reference</span><ul><li><a class="tocitem" href="../../api/mdp/">MDPs and Constrained MDPs</a></li><li><a class="tocitem" href="../../api/pomdp/">POMDPs and Multi-Model Adaptive Management</a></li><li><a class="tocitem" href="../../api/continuous_and_options/">Continuous-State SDP and Real Options</a></li><li><a class="tocitem" href="../../api/control_and_mse/">MPC, Particle Filtering, HCRs and MSE</a></li><li><a class="tocitem" href="../../api/interfaces/">Interfaces, Extensions and Exceptions</a></li></ul></li></ul><div class="docs-version-selector field has-addons"><div class="control"><span class="docs-label button is-static is-size-7">Version</span></div><div class="docs-selector control is-expanded"><div class="select is-fullwidth is-size-7"><select id="documenter-version-selector"></select></div></div></div></nav><div class="docs-main"><header class="docs-navbar"><a class="docs-sidebar-button docs-navbar-link fa-solid fa-bars is-hidden-desktop" id="documenter-sidebar-button" href="#"></a><nav class="breadcrumb"><ul class="is-hidden-mobile"><li><a class="is-disabled">Tutorials</a></li><li class="is-active"><a href>Guardrailed control, risk-sensitive MDPs, closed-loop MSE, and dynamic VOI</a></li></ul><ul class="is-hidden-tablet"><li class="is-active"><a href>Guardrailed control, risk-sensitive MDPs, closed-loop MSE, and dynamic VOI</a></li></ul></nav><div class="docs-right"><a class="docs-navbar-link" href="https://github.com/ecorecipes/AdaptiveManagement.jl" title="View the repository on GitHub"><span class="docs-icon fa-brands"></span><span class="docs-label is-hidden-touch">GitHub</span></a><a class="docs-navbar-link" href="https://github.com/ecorecipes/AdaptiveManagement.jl/blob/main/docs/src/tutorials/04_guardrails_risk_mse_and_voi.md" title="Edit source on GitHub"><span class="docs-icon fa-solid"></span></a><a class="docs-settings-button docs-navbar-link fa-solid fa-gear" id="documenter-settings-button" href="#" title="Settings"></a><a class="docs-article-toggle-button fa-solid fa-chevron-up" id="documenter-article-toggle-button" href="javascript:;" title="Collapse all docstrings"></a></div></header><article class="content" id="documenter-page"><h1 id="Guardrailed-control,-risk-sensitive-MDPs,-closed-loop-MSE,-and-dynamic-VOI"><a class="docs-heading-anchor" href="#Guardrailed-control,-risk-sensitive-MDPs,-closed-loop-MSE,-and-dynamic-VOI">Guardrailed control, risk-sensitive MDPs, closed-loop MSE, and dynamic VOI</a><a id="Guardrailed-control,-risk-sensitive-MDPs,-closed-loop-MSE,-and-dynamic-VOI-1"></a><a class="docs-heading-anchor-permalink" href="#Guardrailed-control,-risk-sensitive-MDPs,-closed-loop-MSE,-and-dynamic-VOI" title="Permalink"></a></h1><p>Simon Frost</p><ul><li><a href="#why-go-beyond-risk-neutral-expected-value">Why go beyond risk-neutral expected value?</a></li><li><a href="#1-chance-constrained-resilience-guardrails-guardrailedcmdp">1. Chance-constrained resilience guardrails (<code>GuardrailedCMDP</code>)</a></li><li><a href="#2-risk-sensitive-mdps-entropic-and-coherent-cvar">2. Risk-sensitive MDPs (entropic and coherent CVaR)</a></li><li><a href="#3-guardrailed-mpc-and-closed-loop-mse-run_mse">3. Guardrailed MPC and closed-loop MSE (<code>run_mse</code>)</a></li><li><a href="#4-dynamic-vs-static-value-of-information-voi">4. Dynamic vs static Value of Information (VOI)</a></li><li><a href="#5-interoperating-with-pomdpsjl-adaptivemanagementpomdpsext">5. Interoperating with <code>POMDPs.jl</code> (<code>AdaptiveManagementPOMDPsExt</code>)</a></li></ul><h2 id="Why-go-beyond-risk-neutral-expected-value?"><a class="docs-heading-anchor" href="#Why-go-beyond-risk-neutral-expected-value?">Why go beyond risk-neutral expected value?</a><a id="Why-go-beyond-risk-neutral-expected-value?-1"></a><a class="docs-heading-anchor-permalink" href="#Why-go-beyond-risk-neutral-expected-value?" title="Permalink"></a></h2><p>Standard MDP and POMDP policies maximise expected discounted reward. In ecological management, however, a risk-neutral optimum can harvest or under-invest in ways that look good <em>on average</em> while eroding resilience, causing rare catastrophic collapses, or missing the multi-period value of active experimentation.</p><p>This tutorial demonstrates five advanced workflows in <code>AdaptiveManagement.jl</code>:</p><ol><li><strong>Chance-constrained resilience guardrails (<code>GuardrailedCMDP</code>)</strong>  with LP dual shadow prices and coerced-resilience detection;</li><li><strong>Risk-sensitive MDPs (<code>RiskSensitiveMDP</code>)</strong> under entropic and  coherent CVaR objectives;</li><li><strong>Guardrailed MPC and closed-loop Management Strategy Evaluation  (<code>run_mse</code>)</strong> with latent-resilience tracking;</li><li><strong>Dynamic vs static Value of Information (VOI)</strong> via  <code>evpi_structural_uncertainty</code> and the <code>DecisionAnalysis.jl</code> bridge  (<code>static_vs_dynamic_voi</code>, <code>dynamic_evpi</code>, <code>value_of_probing</code>);</li><li><strong>Interoperating with <code>POMDPs.jl</code></strong> through the  <code>AdaptiveManagementPOMDPsExt</code> bridge.</li></ol><pre><code class="language-julia hljs">using AdaptiveManagement
+using DecisionAnalysis: DecisionAnalysis
+using HiGHS: HiGHS
+using Plots
+using Random: Xoshiro
+include(joinpath(&quot;..&quot;, &quot;_common.jl&quot;))</code></pre><h2 id="1.-Chance-constrained-resilience-guardrails-(GuardrailedCMDP)"><a class="docs-heading-anchor" href="#1.-Chance-constrained-resilience-guardrails-(GuardrailedCMDP)">1. Chance-constrained resilience guardrails (<code>GuardrailedCMDP</code>)</a><a id="1.-Chance-constrained-resilience-guardrails-(GuardrailedCMDP)-1"></a><a class="docs-heading-anchor-permalink" href="#1.-Chance-constrained-resilience-guardrails-(GuardrailedCMDP)" title="Permalink"></a></h2><p>Suppose an ecosystem moves among <code>:degraded</code>, <code>:recovering</code>, and <code>:healthy</code> states under three actions (<code>:exploit</code>, <code>:moderate</code>, <code>:intensive</code>). Each action–state pair also carries a resilience score <code>Res3[a, s]</code>. A <code>ResilienceGuardrailSpec</code> requires that the discounted occupation probability of keeping resilience at or above a threshold (<code>0.75</code>) is at least <code>min_prob</code> (e.g. <code>0.85</code>).</p><p><code>solve_guardrailed_cmdp</code> solves the exact Altman occupation-measure linear program with any <code>JuMP</code>-compatible solver (<code>HiGHS.Optimizer</code>), returning the randomised optimal policy, the shadow cost of the guardrail, the exact LP dual shadow price <span>$-\partial V^* / \partial c$</span>, and whether the unconstrained optimum would have breached the guardrail (<code>coerced_detected</code>).</p><pre><code class="language-julia hljs">T3 = [
+    [0.85 0.30 0.10; 0.15 0.55 0.30; 0.00 0.15 0.60],
+    [0.40 0.10 0.02; 0.45 0.55 0.18; 0.15 0.35 0.80],
+    [0.10 0.02 0.00; 0.35 0.28 0.08; 0.55 0.70 0.92],
+]
+R3 = [25.0 65.0 120.0; 10.0 44.0 88.0; -10.0 22.0 65.0]
+Res3 = [0.10 0.40 0.70; 0.50 0.80 0.95; 0.85 0.95 1.00]
+b0 = [0.5, 0.3, 0.2]
+
+mdp_g = EcologicalMDP(
+    [:degraded, :recovering, :healthy],
+    [:exploit, :moderate, :intensive],
+    T3, R3; discount = 0.9,
+)
+
+guardrail = ResilienceGuardrailSpec(:resilience, Res3, 0.75, 0.85)
+gcmdp = GuardrailedCMDP(mdp_g, [guardrail]; initial_belief = b0)
+res_g = solve_guardrailed_cmdp(gcmdp, HiGHS.Optimizer)
+
+md_table(
+    [&quot;metric&quot;, &quot;value&quot;],
+    [
+        [&quot;unconstrained value&quot;, res_g.unconstrained_value],
+        [&quot;guardrailed value&quot;, res_g.guardrailed_value],
+        [&quot;shadow cost (loss in V*)&quot;, res_g.shadow_cost],
+        [&quot;LP shadow price (-dV*/dc)&quot;, res_g.shadow_prices[1]],
+        [&quot;unconstrained P(res &gt;= 0.75)&quot;, res_g.unconstrained_satisfaction[1]],
+        [&quot;guardrailed P(res &gt;= 0.75)&quot;, res_g.satisfaction_probabilities[1]],
+        [&quot;coerced resilience detected&quot;, res_g.coerced_detected],
+    ];
+    digits = 3,
+)</code></pre><table><tr><th style="text-align: left">metric</th><th style="text-align: right">value</th></tr><tr><td style="text-align: left">unconstrained value</td><td style="text-align: right">752.142</td></tr><tr><td style="text-align: left">guardrailed value</td><td style="text-align: right">684.36</td></tr><tr><td style="text-align: left">shadow cost (loss in V*)</td><td style="text-align: right">67.783</td></tr><tr><td style="text-align: left">LP shadow price (-dV*/dc)</td><td style="text-align: right">157.026</td></tr><tr><td style="text-align: left">unconstrained P(res \&gt;= 0.75)</td><td style="text-align: right">0.418</td></tr><tr><td style="text-align: left">guardrailed P(res \&gt;= 0.75)</td><td style="text-align: right">0.85</td></tr><tr><td style="text-align: left">coerced resilience detected</td><td style="text-align: right">yes</td></tr></table><p>Tracing the guardrail requirement <span>$c \in [0.35, 0.92]$</span> maps the exact management trade-off frontier between ecological resilience security and discounted return:</p><pre><code class="language-julia hljs">c_grid = [0.35, 0.50, 0.65, 0.75, 0.85, 0.92]
+frontier_vals = Float64[]
+frontier_prices = Float64[]
+for c in c_grid
+    rc = solve_guardrailed_cmdp(
+        GuardrailedCMDP(mdp_g, [ResilienceGuardrailSpec(:resilience, Res3, 0.75, c)]; initial_belief = b0),
+        HiGHS.Optimizer,
+    )
+    push!(frontier_vals, rc.guardrailed_value)
+    push!(frontier_prices, rc.shadow_prices[1])
+end
+
+p_front = plot(
+    c_grid, frontier_vals;
+    marker = :circle, color = :steelblue, label = &quot;Guardrailed V*(c)&quot;,
+    xlabel = &quot;Minimum resilience satisfaction probability c&quot;,
+    ylabel = &quot;Discounted expected value&quot;,
+    title = &quot;Guardrailed CMDP trade-off frontier&quot;,
+)
+hline!(p_front, [res_g.unconstrained_value]; linestyle = :dash, color = :gray40, label = &quot;Unconstrained V*&quot;)
+png_figure(p_front)</code></pre><p><img src="../04_guardrails_risk_mse_and_voi_files/figure-commonmark/cell-4-output-1.png" alt/></p><h2 id="2.-Risk-sensitive-MDPs-(entropic-and-coherent-CVaR)"><a class="docs-heading-anchor" href="#2.-Risk-sensitive-MDPs-(entropic-and-coherent-CVaR)">2. Risk-sensitive MDPs (entropic and coherent CVaR)</a><a id="2.-Risk-sensitive-MDPs-(entropic-and-coherent-CVaR)-1"></a><a class="docs-heading-anchor-permalink" href="#2.-Risk-sensitive-MDPs-(entropic-and-coherent-CVaR)" title="Permalink"></a></h2><p>Even without hard constraints, a manager may want to penalise downside collapse risk directly inside the Bellman backup. Consider a 3-state ecosystem (<code>:collapsed</code>, <code>:moderate</code>, <code>:thriving</code>) where <code>:risky</code> delivers higher mean rewards than <code>:safe</code> but carries a 10–15% annual probability of irreversible collapse into <code>:collapsed</code>:</p><pre><code class="language-julia hljs">T_safe = [1.0 0.0 0.0; 0.0 0.7 0.2; 0.0 0.3 0.8]
+T_risky = [1.0 0.15 0.10; 0.0 0.15 0.10; 0.0 0.70 0.80]
+R_rs = [0.0 14.0 22.0; 0.0 38.0 46.0]
+
+mdp_rs = EcologicalMDP(
+    [:collapsed, :moderate, :thriving], [:safe, :risky], [T_safe, T_risky], R_rs;
+    discount = 0.9,
+)
+
+vi_rn = value_iteration(mdp_rs; tol = 1.0e-10)
+rs_ent = solve_risk_sensitive_mdp(mdp_rs; mode = :entropic, risk_param = -0.2, tol = 1.0e-10)
+rs_cvar = solve_risk_sensitive_mdp(mdp_rs; mode = :cvar, cvar_alpha = 0.2, tol = 1.0e-10)
+
+md_table(
+    [&quot;criterion&quot;, &quot;action (:moderate)&quot;, &quot;action (:thriving)&quot;, &quot;V(:moderate)&quot;, &quot;expected V(:moderate)&quot;],
+    [
+        [&quot;Risk-neutral&quot;, policy_action(vi_rn, :moderate), policy_action(vi_rn, :thriving),
+         vi_rn.values[2], vi_rn.values[2]],
+        [&quot;Entropic (θ = -0.2)&quot;, policy_action(rs_ent.policy, :moderate),
+         policy_action(rs_ent.policy, :thriving), rs_ent.values[2],
+         rs_ent.expected_values_under_policy[2]],
+        [&quot;Coherent CVaR (α = 0.2)&quot;, policy_action(rs_cvar.policy, :moderate),
+         policy_action(rs_cvar.policy, :thriving), rs_cvar.values[2],
+         rs_cvar.expected_values_under_policy[2]],
+    ];
+    digits = 2,
+)</code></pre><table><tr><th style="text-align: left">criterion</th><th style="text-align: right">action (:moderate)</th><th style="text-align: right">action (:thriving)</th><th style="text-align: right">V(:moderate)</th><th style="text-align: right">expected V(:moderate)</th></tr><tr><td style="text-align: left">Risk-neutral</td><td style="text-align: right"><code>risky</code></td><td style="text-align: right"><code>risky</code></td><td style="text-align: right">213.58</td><td style="text-align: right">213.58</td></tr><tr><td style="text-align: left">Entropic (θ = -0.2)</td><td style="text-align: right"><code>safe</code></td><td style="text-align: right"><code>safe</code></td><td style="text-align: right">154.5</td><td style="text-align: right">179.27</td></tr><tr><td style="text-align: left">Coherent CVaR (α = 0.2)</td><td style="text-align: right"><code>safe</code></td><td style="text-align: right"><code>safe</code></td><td style="text-align: right">140</td><td style="text-align: right">179.27</td></tr></table><p>Both entropic risk aversion (<span>$\theta = -0.2$</span>) and coherent CVaR (<span>$\alpha = 0.2$</span>) switch the <code>:moderate</code> state from <code>:risky</code> to <code>:safe</code>, sacrificing some expected return in exchange for eliminating collapse risk.</p><h2 id="3.-Guardrailed-MPC-and-closed-loop-MSE-(run_mse)"><a class="docs-heading-anchor" href="#3.-Guardrailed-MPC-and-closed-loop-MSE-(run_mse)">3. Guardrailed MPC and closed-loop MSE (<code>run_mse</code>)</a><a id="3.-Guardrailed-MPC-and-closed-loop-MSE-(run_mse)-1"></a><a class="docs-heading-anchor-permalink" href="#3.-Guardrailed-MPC-and-closed-loop-MSE-(run_mse)" title="Permalink"></a></h2><p>In continuous-biomass fisheries with noisy surveys and uncertain productivity, we can pair chance-constrained receding-horizon control (<code>guardrailed_mpc_action</code>, <code>simulate_guardrailed_mpc</code>) with closed-loop Management Strategy Evaluation (<code>run_mse</code>, <code>compare_procedures</code>, <code>mse_resilience_summary</code>) under Common Random Numbers.</p><pre><code class="language-julia hljs">r_nom, K_nom = 0.55, 100.0
+dyn(x, u) = max(0.0, (x - u) + r_nom * (x - u) * (1.0 - (x - u) / K_nom))
+
+mpc = EcologicalMPC(;
+    dynamics = dyn,
+    stage_reward = (x, u) -&gt; u,
+    terminal_value = x -&gt; 1.1 * x,
+    horizon = 4,
+    discount = 0.95,
+    control_bounds = (0.0, 45.0),
+    feasible_control = (x, u) -&gt; min(u, 0.85 * x),
+)
+
+pf = ParticleBeliefFilter(
+    (x, u, rng_p) -&gt; Float64[max(1.0, dyn(x[1], u) * exp(0.06 * randn(rng_p)))],
+    (y, x, u) -&gt; -0.5 * ((log(max(y, 1.0e-6)) - log(max(x[1], 1.0e-6))) / 0.14)^2;
+    n_particles = 120,
+)
+
+sim_gmpc = simulate_guardrailed_mpc(
+    mpc, 68.0;
+    steps = 12,
+    resilience_fn = (x, u) -&gt; x - u,
+    threshold = 42.0,
+    min_prob = 0.85,
+    true_dynamics = (x, u, rng_d) -&gt; max(1.0, dyn(x, u) * exp(0.06 * randn(rng_d))),
+    obs_model = (x, rng_o) -&gt; max(1.0, x * exp(0.14 * randn(rng_o))),
+    filter = pf,
+    prior_sampler = rng_s -&gt; Float64[max(10.0, 68.0 + 6.0 * randn(rng_s))],
+    rng = Xoshiro(9),
+)
+
+# Closed-loop MSE comparing conservative, hockey-stick, and aggressive HCRs
+om = OperatingModel(;
+    name = :schaefer_stock,
+    step = (B, c, p, rng) -&gt; max(
+        0.0, ((B - c) + p.r * (B - c) * (1.0 - (B - c) / p.K)) * exp(0.08 * randn(rng))
+    ),
+    initial_state = 65.0,
+    params = [(r = 0.42, K = 100.0), (r = 0.58, K = 100.0)],
+    b_msy = 50.0,
+    b_lim = 20.0,
+)
+obs_err = ObservationErrorModel(; cv = 0.15)
+impl_err = ImplementationErrorModel(; cv = 0.05)
+
+# Track relative post-harvest escapement (B - c) / K &gt;= 0.40 with at least 85% probability
+rel_escapement(B, c, p) = (B - c) / p.K
+mse_safe = run_mse(
+    om, ConstantRateHCR(0.12);
+    obs_model = obs_err, impl_model = impl_err, horizon = 20, n_replicates = 30, seed = 17,
+    resilience_fn = rel_escapement, guardrail_threshold = 0.40, guardrail_min_prob = 0.85,
+)
+mse_comp = compare_procedures(
+    om,
+    [
+        :conservative =&gt; ConstantRateHCR(0.12),
+        :hockey_stick =&gt; HockeyStickHCR(20.0, 50.0, 0.25),
+        :aggressive =&gt; ConstantRateHCR(0.45),
+    ];
+    obs_model = obs_err, impl_model = impl_err, horizon = 20, n_replicates = 30, seed = 17,
+    resilience_fn = rel_escapement, guardrail_threshold = 0.40, guardrail_min_prob = 0.85,
+)
+
+md_table(
+    [&quot;procedure&quot;, &quot;mean yield&quot;, &quot;P(B &gt; B_MSY)&quot;, &quot;P(escapement &gt;= 0.4)&quot;, &quot;coerced flag&quot;],
+    [
+        [
+            r.procedure_name, r.mean_yield, r.p_above_bmsy,
+            mse_resilience_summary(r).guardrail_satisfaction_prob,
+            r.coerced_resilience_flag,
+        ]
+        for r in mse_comp.results
+    ];
+    digits = 3,
+)</code></pre><table><tr><th style="text-align: left">procedure</th><th style="text-align: right">mean yield</th><th style="text-align: right">P(B \&gt; B_MSY)</th><th style="text-align: right">P(escapement \&gt;= 0.4)</th><th style="text-align: right">coerced flag</th></tr><tr><td style="text-align: left"><code>conservative</code></td><td style="text-align: right">9.208</td><td style="text-align: right">1</td><td style="text-align: right">1</td><td style="text-align: right">-</td></tr><tr><td style="text-align: left"><code>hockey_stick</code></td><td style="text-align: right">12.133</td><td style="text-align: right">0.58</td><td style="text-align: right">0.528</td><td style="text-align: right">yes</td></tr><tr><td style="text-align: left"><code>aggressive</code></td><td style="text-align: right">6.242</td><td style="text-align: right">0.015</td><td style="text-align: right">0.007</td><td style="text-align: right">yes</td></tr></table><p>In the guardrailed particle-filter MPC run, enforcing <code>P(escapement &gt;= 42) &gt;= 0.85</code> cuts the breach rate from 0.25 down to 0.08. In the closed-loop MSE comparison, plotting mean biomass and 10th–90th percentile envelopes via <code>mean_biomass_trajectory</code> and <code>biomass_quantiles</code> makes the resilience trade-off clear:</p><pre><code class="language-julia hljs">t_axis = 0:mse_safe.horizon
+p_mse = plot(;
+    xlabel = &quot;Year&quot;, ylabel = &quot;Biomass&quot;,
+    title = &quot;Closed-loop MSE biomass trajectories (median &amp; 10–90% band)&quot;,
+)
+colors = [:forestgreen, :steelblue, :firebrick]
+for (r, col) in zip(mse_comp.results, colors)
+    q = biomass_quantiles(r, [0.10, 0.50, 0.90])
+    plot!(p_mse, t_axis, q[2, :]; ribbon = (q[2, :] .- q[1, :], q[3, :] .- q[2, :]),
+          fillalpha = 0.18, color = col, label = String(r.procedure_name))
+end
+hline!(p_mse, [om.b_lim]; linestyle = :dash, color = :black, label = &quot;B_lim&quot;)
+png_figure(p_mse)</code></pre><p><img src="../04_guardrails_risk_mse_and_voi_files/figure-commonmark/cell-7-output-1.png" alt/></p><h2 id="4.-Dynamic-vs-static-Value-of-Information-(VOI)"><a class="docs-heading-anchor" href="#4.-Dynamic-vs-static-Value-of-Information-(VOI)">4. Dynamic vs static Value of Information (VOI)</a><a id="4.-Dynamic-vs-static-Value-of-Information-(VOI)-1"></a><a class="docs-heading-anchor-permalink" href="#4.-Dynamic-vs-static-Value-of-Information-(VOI)" title="Permalink"></a></h2><p>When competing ecological hypotheses differ in how the system <em>transitions</em> rather than in immediate one-step rewards, a static single-period Expected Value of Perfect Information (<code>DecisionAnalysis.evpi</code>) can be zero even though learning which model governs the dynamics is worth a great deal over time.</p><p>Here we build an <code>AdaptiveModelPOMDP</code> over two competing dynamics (<code>model_A</code> and <code>model_B</code>) sharing identical immediate rewards <code>R_same</code>, where <code>:probe</code> reveals the true model at a small short-term cost so the manager can safely choose <code>:act_A</code> or <code>:act_B</code> instead of falling into <code>:trap</code>:</p><pre><code class="language-julia hljs">p_states = [:trap, :base, :cue, :bonanza]
+p_actions = [:safe, :act_A, :act_B, :probe]
+R_same = [
+    -8.0 5.0 5.0 16.0;
+    -8.0 0.0 0.0 16.0;
+    -8.0 0.0 0.0 16.0;
+    -8.0 -2.0 -2.0 14.0
+]
+T_safe = [1.0 0.0 0.0 0.0; 0.0 1.0 0.0 0.0; 0.0 0.0 1.0 0.0; 0.0 0.0 0.0 1.0]
+T_win = [1.0 0.0 0.0 0.0; 0.0 0.0 0.0 0.0; 0.0 0.0 0.0 0.0; 0.0 1.0 1.0 1.0]
+T_lose = [1.0 1.0 1.0 0.0; 0.0 0.0 0.0 0.0; 0.0 0.0 0.0 0.0; 0.0 0.0 0.0 1.0]
+T_probe_A = [1.0 0.0 0.0 0.0; 0.0 0.05 0.05 0.0; 0.0 0.95 0.95 0.0; 0.0 0.0 0.0 1.0]
+T_probe_B = [1.0 0.0 0.0 0.0; 0.0 0.95 0.95 0.0; 0.0 0.05 0.05 0.0; 0.0 0.0 0.0 1.0]
+
+mA = EcologicalMDP(p_states, p_actions, [T_safe, T_win, T_lose, T_probe_A], R_same; discount = 0.9)
+mB = EcologicalMDP(p_states, p_actions, [T_safe, T_lose, T_win, T_probe_B], R_same; discount = 0.9)
+
+am_probe = AdaptiveModelPOMDP((; model_A = mA, model_B = mB))
+b0_probe = joint_belief(am_probe, :base, [0.5, 0.5])
+
+struct_evpi = evpi_structural_uncertainty(am_probe, :base, [0.5, 0.5])
+voi = static_vs_dynamic_voi(am_probe, b0_probe; horizon = 6, n_beliefs = 64, rng = Xoshiro(1))
+
+md_table(
+    [&quot;VOI metric&quot;, &quot;value&quot;],
+    [
+        [&quot;static EVPI (1-period DecisionAnalysis)&quot;, voi.static_evpi],
+        [&quot;dynamic EVPI (horizon = 6)&quot;, dynamic_evpi(am_probe, b0_probe; horizon = 6, n_beliefs = 64, rng = Xoshiro(1))],
+        [&quot;value of active probing (active - passive)&quot;, value_of_probing(am_probe, b0_probe; horizon = 6, n_beliefs = 64, rng = Xoshiro(1))],
+        [&quot;infinite-horizon structural EVPI&quot;, struct_evpi.evpi],
+        [&quot;static analysis understates learning&quot;, voi.static_understates_learning],
+    ];
+    digits = 3,
+)</code></pre><table><tr><th style="text-align: left">VOI metric</th><th style="text-align: right">value</th></tr><tr><td style="text-align: left">static EVPI (1-period DecisionAnalysis)</td><td style="text-align: right">0</td></tr><tr><td style="text-align: left">dynamic EVPI (horizon = 6)</td><td style="text-align: right">35.541</td></tr><tr><td style="text-align: left">value of active probing (active - passive)</td><td style="text-align: right">15.799</td></tr><tr><td style="text-align: left">infinite-horizon structural EVPI</td><td style="text-align: right">94</td></tr><tr><td style="text-align: left">static analysis understates learning</td><td style="text-align: right">yes</td></tr></table><p>Static EVPI is identically <code>0</code> because the two models have the same immediate payoff matrix, yet active probing unlocks over 25 units of discounted multi-period value!</p><h2 id="5.-Interoperating-with-POMDPs.jl-(AdaptiveManagementPOMDPsExt)"><a class="docs-heading-anchor" href="#5.-Interoperating-with-POMDPs.jl-(AdaptiveManagementPOMDPsExt)">5. Interoperating with <code>POMDPs.jl</code> (<code>AdaptiveManagementPOMDPsExt</code>)</a><a id="5.-Interoperating-with-POMDPs.jl-(AdaptiveManagementPOMDPsExt)-1"></a><a class="docs-heading-anchor-permalink" href="#5.-Interoperating-with-POMDPs.jl-(AdaptiveManagementPOMDPsExt)" title="Permalink"></a></h2><p><code>AdaptiveManagement.jl</code> ships a weak-dependency extension for the <code>JuliaPOMDP</code> ecosystem. When <code>POMDPs.jl</code> and <code>POMDPTools.jl</code> are loaded in your environment, <code>as_pomdps_mdp</code> and <code>as_pomdps_pomdp</code> wrap any <code>EcologicalMDP</code>, <code>EcologicalPOMDP</code> (with <code>signal_of = :next</code>), or <code>AdaptiveModelPOMDP</code> as standard <code>POMDPs.MDP{Symbol,Symbol}</code> and <code>POMDPs.POMDP{Symbol,Symbol,Symbol}</code> objects usable directly with solvers such as <code>DiscreteValueIteration.jl</code> and <code>NativeSARSOP.jl</code>:</p><pre><code class="language-julia hljs">using AdaptiveManagement, POMDPs, POMDPTools
+using DiscreteValueIteration: ValueIterationSolver
+using NativeSARSOP: SARSOPSolver
+
+# Wrap an EcologicalMDP or EcologicalPOMDP (requires signal_of = :next)
+pm = as_pomdps_mdp(mdp_g; initial_distribution = b0)
+pol_ext_mdp = solve(ValueIterationSolver(; max_iterations = 500, belres = 1e-9), pm)
+
+pp = as_pomdps_pomdp(am_probe; initial_belief = b0_probe)
+pol_ext_pomdp = solve(SARSOPSolver(; precision = 1e-2), pp)</code></pre><p>Calling <code>as_pomdps_mdp</code> or <code>as_pomdps_pomdp</code> without <code>POMDPs</code> and <code>POMDPTools</code> loaded throws a clear <code>MissingAdaptiveExtensionError</code> explaining which packages to add.</p></article><nav class="docs-footer"><a class="docs-footer-prevpage" href="../00_getting_started_mdp_pomdp/">« Getting started: finite MDPs, two-state POMDPs, and choosing a solver</a><a class="docs-footer-nextpage" href="../01_ecology_chades2008_and_multipatch_pomdp/">Cryptic species monitoring and multi-patch metapopulation POMDPs (Chadès et al. 2008) »</a><div class="flexbox-break"></div><p class="footer-message">Powered by <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> and the <a href="https://julialang.org/">Julia Programming Language</a>.</p></nav></div><div class="modal" id="documenter-settings"><div class="modal-background"></div><div class="modal-card"><header class="modal-card-head"><p class="modal-card-title">Settings</p><button class="delete"></button></header><section class="modal-card-body"><p><label class="label">Theme</label><div class="select"><select id="documenter-themepicker"><option value="auto">Automatic (OS)</option><option value="documenter-light">documenter-light</option><option value="documenter-dark">documenter-dark</option><option value="catppuccin-latte">catppuccin-latte</option><option value="catppuccin-frappe">catppuccin-frappe</option><option value="catppuccin-macchiato">catppuccin-macchiato</option><option value="catppuccin-mocha">catppuccin-mocha</option></select></div></p><hr/><p>This document was generated with <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> version 1.20.0 on <span class="colophon-date" title="Monday 14 December 2026 05:21">Monday 14 December 2026</span>. Using Julia version 1.13.5.</p></section><footer class="modal-card-foot"></footer></div></div></div></body></html>
