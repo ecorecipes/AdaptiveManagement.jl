@@ -68,8 +68,15 @@ Pkg.add(url="https://github.com/ecorecipes/AdaptiveManagement.jl")
 
 ## Vignettes
 
-Three executed ecological case studies live in `vignettes/` (each rendered to `.md`, `.html`,
-and `.pdf` and synced to `docs/src/tutorials/`):
+Two introductory/topic tutorials and three executed ecological case studies live in
+`vignettes/` (each rendered to `.md` and synced to `docs/src/tutorials/`):
+
+### Tutorials
+
+0. [Getting started: finite MDPs, two-state POMDPs, and choosing a solver](vignettes/00_getting_started_mdp_pomdp/00_getting_started_mdp_pomdp.md)
+4. [Guardrailed control, risk-sensitive MDPs, closed-loop MSE, and dynamic VOI](vignettes/04_guardrails_risk_mse_and_voi/04_guardrails_risk_mse_and_voi.md)
+
+### Case studies
 
 1. [Cryptic species monitoring and multi-patch metapopulation POMDPs (Chadès et al. 2008)](vignettes/01_ecology_chades2008_and_multipatch_pomdp/01_ecology_chades2008_and_multipatch_pomdp.md)
 2. [Optimal constant escapement and dual-control adaptive harvest management (Reed 1979; Nichols et al. 2007)](vignettes/02_ecology_reed1979_and_mallard_ahm/02_ecology_reed1979_and_mallard_ahm.md)
